@@ -535,7 +535,8 @@ pub struct DashConfig {
     /// Background texture: 0 = layout default (carbon for the original layouts, plain for the
     /// new ones), 1 = plain, 2 = carbon, 3 = honeycomb, 4 = perforated metal,
     /// 5 = diamond plate, 6 = 3D tunnel, 7 = isometric cubes, 8 = corrugated sheet,
-    /// 9 = pyramid studs, 10 = spheres, 11 = neon floor, 12 = low-poly facets
+    /// 9 = pyramid studs, 10 = spheres, 11 = neon floor, 12 = low-poly facets,
+    /// 13 = wireframe terrain, 14 = planet, 15 = warp streaks, 16 = floating cubes
     #[serde(default)]
     pub bg_style: u8,
     /// Maximum RPM scale on bar

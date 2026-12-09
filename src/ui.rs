@@ -806,6 +806,10 @@ impl Backdrop {
             6 => self.tunnel(th.bg),
             11 => self.neon_floor(th.bg, th.accent),
             12 => self.low_poly(th.bg),
+            13 => self.wire_terrain(th.bg, th.accent),
+            14 => self.planet(th.bg, th.accent),
+            15 => self.warp(th.bg, th.accent),
+            16 => self.cubes(th.bg, th.accent),
             _ => self.buf.fill(th.bg),
         }
         crate::designs::decorate_backdrop(design, &mut self.buf, th);
@@ -988,6 +992,231 @@ impl Backdrop {
             }
         }
         self.vignette();
+    }
+
+    /// Blends `col` into one pixel with weight `a` (0..255); clipped to the screen.
+    #[inline]
+    fn plot(&mut self, x: i32, y: i32, col: u16, a: u8) {
+        if x >= 0 && y >= 0 && (x as usize) < LCD_WIDTH && (y as usize) < LCD_HEIGHT {
+            let i = y as usize * LCD_WIDTH + x as usize;
+            self.buf[i] = lerp_rgb565(self.buf[i], col, a);
+        }
+    }
+
+    /// Simple DDA line (scene backgrounds, built once).
+    fn line(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, col: u16, a: u8) {
+        let n = (x1 - x0).abs().max((y1 - y0).abs()).ceil().max(1.0) as i32;
+        if n > 4000 {
+            return;
+        }
+        for k in 0..=n {
+            let t = k as f32 / n as f32;
+            self.plot((x0 + (x1 - x0) * t) as i32, (y0 + (y1 - y0) * t) as i32, col, a);
+        }
+    }
+
+    /// Hashed pseudo-random 0..1 (deterministic, for scene layout).
+    fn rnd(k: u32) -> f32 {
+        let mut h = k.wrapping_mul(0x9E37_79B1) ^ 0x5bd1_e995;
+        h ^= h >> 15;
+        h = h.wrapping_mul(0x2C1B_3C6D);
+        h ^= h >> 12;
+        (h & 0xFFFF) as f32 / 65535.0
+    }
+
+    /// Wireframe wave landscape seen in perspective, fading into the distance.
+    #[inline(never)]
+    fn wire_terrain(&mut self, bg: u16, accent: u16) {
+        const HY: f32 = 150.0;
+        const F: f32 = 420.0;
+        const H: f32 = 2.4;
+        for y in 0..LCD_HEIGHT {
+            let g = (1.0 - (y as f32 - HY).abs() / 140.0).max(0.0);
+            let c = lerp_rgb565(bg, accent, (g * g * 26.0) as u8);
+            self.buf[y * LCD_WIDTH..(y + 1) * LCD_WIDTH].fill(c);
+        }
+        let hgt = |x: f32, z: f32| 0.9 * (0.45 * x + 0.3 * z).sin() + 0.7 * (0.3 * z - 0.2 * x).cos();
+        let proj = |x: f32, z: f32| (400.0 + x / z * F, HY + (H - hgt(x, z)) / z * F);
+        let (z0, z1, dz) = (1.6f32, 40.0f32, 0.8f32);
+        let (x0, x1, dx) = (-34.0f32, 34.0f32, 1.6f32);
+        let mut z = z0;
+        while z < z1 {
+            let a = ((1.0 - z / z1) * 150.0) as u8;
+            let mut x = x0;
+            while x < x1 {
+                let (ax, ay) = proj(x, z);
+                let (bx, by) = proj(x + dx, z);
+                let (cx, cy) = proj(x, z + dz);
+                self.line(ax, ay, bx, by, accent, a);
+                self.line(ax, ay, cx, cy, accent, a);
+                x += dx;
+            }
+            z += dz;
+        }
+    }
+
+    /// Big lit planet rising from the bottom-right with an atmosphere glow, on a star field.
+    #[inline(never)]
+    fn planet(&mut self, bg: u16, accent: u16) {
+        const CX: f32 = 600.0;
+        const CY: f32 = 560.0;
+        const R: f32 = 400.0;
+        let space = lerp_rgb565(bg, 0x0000, 90);
+        self.buf.fill(space);
+        for k in 0..260u32 {
+            let x = (Self::rnd(k * 3) * LCD_WIDTH as f32) as i32;
+            let y = (Self::rnd(k * 3 + 1) * LCD_HEIGHT as f32) as i32;
+            let b = (40.0 + Self::rnd(k * 3 + 2) * 150.0) as u8;
+            self.plot(x, y, 0xFFFF, b);
+        }
+        let (lx, ly, lz) = (-0.62f32, -0.62, 0.48);
+        let surface = lerp_rgb565(bg, accent, 120);
+        for y in 0..LCD_HEIGHT {
+            for x in 0..LCD_WIDTH {
+                let (dx, dy) = ((x as f32 + 0.5 - CX) / R, (y as f32 + 0.5 - CY) / R);
+                let d2 = dx * dx + dy * dy;
+                let i = y * LCD_WIDTH + x;
+                if d2 < 1.0 {
+                    let nz = (1.0 - d2).sqrt();
+                    let lam = (dx * lx + dy * ly + nz * lz).max(0.0);
+                    // latitude bands, bent by the sphere
+                    let band = (dy * 5.0 + dx * 0.8).sin() * 0.05;
+                    let k = (lam * 0.95 + band + 0.04).clamp(0.0, 1.0);
+                    let lit = lerp_rgb565(0x0000, surface, (k * 255.0) as u8);
+                    // anti-aliased limb
+                    let edge = ((1.0 - d2.sqrt()) * R).min(1.0);
+                    self.buf[i] = lerp_rgb565(self.buf[i], lit, (edge * 255.0) as u8);
+                } else {
+                    let d = (d2.sqrt() - 1.0) * R;
+                    if d < 26.0 {
+                        let lam = ((dx * lx + dy * ly) / d2.sqrt()).max(0.0);
+                        let g = (1.0 - d / 26.0).powi(2) * (0.25 + 0.75 * lam);
+                        self.buf[i] = lerp_rgb565(self.buf[i], accent, (g * 170.0) as u8);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Hyperspace: star streaks flying out of the centre, longer and brighter when closer.
+    #[inline(never)]
+    fn warp(&mut self, bg: u16, accent: u16) {
+        const CX: f32 = 400.0;
+        const CY: f32 = 210.0;
+        self.buf.fill(lerp_rgb565(bg, 0x0000, 70));
+        for y in 0..LCD_HEIGHT {
+            for x in 0..LCD_WIDTH {
+                let (dx, dy) = (x as f32 - CX, y as f32 - CY);
+                let g = (1.0 - (dx * dx + dy * dy).sqrt() / 220.0).max(0.0);
+                if g > 0.0 {
+                    let i = y * LCD_WIDTH + x;
+                    self.buf[i] = lerp_rgb565(self.buf[i], accent, (g * g * 60.0) as u8);
+                }
+            }
+        }
+        for k in 0..520u32 {
+            let ang = Self::rnd(k * 4) * core::f32::consts::TAU;
+            let z = Self::rnd(k * 4 + 1); // 0 = near, 1 = far
+            let r0 = 30.0 + (1.0 - z) * (1.0 - z) * 520.0;
+            let len = 6.0 + (1.0 - z) * 70.0;
+            let (c, s) = (ang.cos(), ang.sin());
+            let col = if Self::rnd(k * 4 + 2) > 0.7 { accent } else { 0xFFFF };
+            let a = (60.0 + (1.0 - z) * 190.0) as u8;
+            self.line(CX + c * r0, CY + s * r0, CX + c * (r0 + len), CY + s * (r0 + len), col, a);
+        }
+    }
+
+    /// Floating shaded cubes at different depths (flat-shaded faces, fog, accent edges).
+    #[inline(never)]
+    fn cubes(&mut self, bg: u16, accent: u16) {
+        const F: f32 = 520.0;
+        const CX: f32 = 400.0;
+        const CY: f32 = 230.0;
+        let back = lerp_rgb565(bg, 0x0000, 60);
+        for y in 0..LCD_HEIGHT {
+            let c = lerp_rgb565(back, bg, (255 * y / LCD_HEIGHT) as u8);
+            self.buf[y * LCD_WIDTH..(y + 1) * LCD_WIDTH].fill(c);
+        }
+        // (x, y, z, size, rotation around Y, rotation around X), far ones first
+        const CUBES: [(f32, f32, f32, f32, f32, f32); 9] = [
+            (-7.0, -3.0, 26.0, 1.3, 0.5, 0.4),
+            (8.0, -4.0, 24.0, 1.2, 1.1, 0.6),
+            (1.5, 3.5, 22.0, 1.1, 0.2, 0.9),
+            (-10.0, 3.5, 19.0, 1.0, 0.9, 0.3),
+            (9.5, 3.0, 17.0, 1.0, 0.4, 1.0),
+            (-4.0, -3.5, 15.0, 0.8, 1.3, 0.5),
+            (4.5, -1.5, 13.0, 0.7, 0.7, 0.8),
+            (-8.0, 0.5, 11.0, 0.7, 0.3, 0.6),
+            (7.5, 3.5, 10.0, 0.6, 1.0, 0.2),
+        ];
+        const FACES: [[usize; 4]; 6] = [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [4, 5, 1, 0], [3, 2, 6, 7]];
+        let (lx, ly, lz) = (-0.5f32, -0.7, -0.5);
+        for &(px, py, pz, sz, ry, rx) in CUBES.iter() {
+            let (sy, cy) = ry.sin_cos();
+            let (sx, cx) = rx.sin_cos();
+            let mut v = [(0.0f32, 0.0f32, 0.0f32); 8];
+            for (k, vk) in v.iter_mut().enumerate() {
+                // order: 0(-,-,-) 1(+,-,-) 2(+,+,-) 3(-,+,-) 4..7 same with +z
+                let (x, y) = match k & 3 {
+                    0 => (-sz, -sz),
+                    1 => (sz, -sz),
+                    2 => (sz, sz),
+                    _ => (-sz, sz),
+                };
+                let z = if k & 4 == 0 { -sz } else { sz };
+                // rotate around Y then X
+                let (x1, z1) = (x * cy + z * sy, -x * sy + z * cy);
+                let (y2, z2) = (y * cx - z1 * sx, y * sx + z1 * cx);
+                *vk = (x1 + px, y2 + py, z2 + pz);
+            }
+            let fog = ((pz - 5.0) / 20.0).clamp(0.0, 1.0);
+            let base = lerp_rgb565(lerp_rgb565(bg, 0xFFFF, 46), bg, (fog * 200.0) as u8);
+            for f in FACES.iter() {
+                let (a, b, c) = (v[f[0]], v[f[1]], v[f[2]]);
+                let (ux, uy, uz) = (b.0 - a.0, b.1 - a.1, b.2 - a.2);
+                let (wx, wy, wz) = (c.0 - a.0, c.1 - a.1, c.2 - a.2);
+                let (nx, ny, nz) = (uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx);
+                // visible if facing the camera (camera at origin)
+                if nx * a.0 + ny * a.1 + nz * a.2 >= 0.0 {
+                    continue;
+                }
+                let nl = (nx * nx + ny * ny + nz * nz).sqrt().max(1e-6);
+                let lam = ((nx * lx + ny * ly + nz * lz) / nl).max(0.0);
+                let col = lerp_rgb565(lerp_rgb565(base, 0x0000, 150), lerp_rgb565(base, 0xFFFF, 60), (lam * 255.0) as u8);
+                let pts: [(f32, f32); 4] = core::array::from_fn(|k| {
+                    let p = v[f[k]];
+                    (CX + p.0 / p.2 * F, CY + p.1 / p.2 * F)
+                });
+                self.fill_quad(&pts, col);
+                let ea = (150.0 * (1.0 - fog)) as u8;
+                for k in 0..4 {
+                    let (p, q) = (pts[k], pts[(k + 1) % 4]);
+                    self.line(p.0, p.1, q.0, q.1, accent, ea);
+                }
+            }
+        }
+    }
+
+    /// Fills a convex quad (any winding) with a flat colour.
+    fn fill_quad(&mut self, p: &[(f32, f32); 4], col: u16) {
+        let x0 = p.iter().map(|q| q.0).fold(f32::MAX, f32::min).max(0.0) as i32;
+        let x1 = p.iter().map(|q| q.0).fold(f32::MIN, f32::max).min(LCD_WIDTH as f32 - 1.0) as i32;
+        let y0 = p.iter().map(|q| q.1).fold(f32::MAX, f32::min).max(0.0) as i32;
+        let y1 = p.iter().map(|q| q.1).fold(f32::MIN, f32::max).min(LCD_HEIGHT as f32 - 1.0) as i32;
+        let area: f32 = (0..4).map(|k| { let (a, b) = (p[k], p[(k + 1) % 4]); a.0 * b.1 - b.0 * a.1 }).sum();
+        let sgn = if area >= 0.0 { 1.0 } else { -1.0 };
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+                let inside = (0..4).all(|k| {
+                    let (a, b) = (p[k], p[(k + 1) % 4]);
+                    ((b.0 - a.0) * (fy - a.1) - (b.1 - a.1) * (fx - a.0)) * sgn >= 0.0
+                });
+                if inside {
+                    self.buf[y as usize * LCD_WIDTH + x as usize] = col;
+                }
+            }
+        }
     }
 
     /// Soft dark corners so the textured surface looks lit from the centre.
