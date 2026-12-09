@@ -15,6 +15,12 @@ Ten katalog zawiera wszystkie układy graficzne ekranu (`display_design`) dla **
 | `racing_gt.rs` | `3` | `Wyścigowy GT` | Nie (pełna wysokość) | Tak (`decorate_backdrop`: ciemny panel z akcentowym paskiem na skośnej krawędzi, separatory listy) | 6-wierszowa lista kanałów `TileKind::List` po lewej + panel po prawej (ogromna prędkość, zaokrąglony słupkowy RPM, `PEAK` km/h, tarcza biegu) |
 | `prototype.rs` | `4` | `Prototyp` | Nie (pełna wysokość) | Tak (gniazda diod, tor linii RPM, panel środkowy z pierścieniem) | 15 okrągłych diod shift-light + cienka linia RPM, bieg w pierścieniu, prędkość i RPM w środkowym panelu, 3 + 3 karty `TileKind::Value` |
 | `arc_hud.rs` | `5` | `Łuk HUD` | Nie (pełna wysokość) | Tak (szyna nad łukiem) | Segmentowy łuk RPM przez całą szerokość (wycinki dużego okręgu, AA bez trygonometrii na piksel), RPM pod szczytem łuku, duży pochyły bieg, pochylona tablica prędkości, `2x3` karty `TileKind::Linear` |
+| `classic_old.rs` | `6` | `Klasyczny (oryginał)` | Tak | Brak (splot karbonowy) | Oryginalny układ: wstęga RPM, duży bieg + prędkość w centrum, `2x3` kafelki `TileKind::AduLinear` |
+| `analog_old.rs` | `7` | `Zegary Analogowe (oryginał)` | Tak | Brak | Oryginalne dwa zegary obok siebie (`ArcGauge` przestawiany przez `set_geometry` w `rebuild_caches`), 2 `AduValue` + 4 `AduLinear` |
+| `digital_hud_old.rs` | `8` | `Cyfrowy HUD (oryginał)` | Nie | Tak (ukośny pas i linia cięcia) | Oryginalna rampa RPM „swoosh”, pochylona tablica prędkości, `2x3` `AduLinear` |
+| `racing_gt_old.rs` | `9` | `Wyścigowy GT (oryginał)` | Nie | Tak (panel akcentowy z rastrem kropek) | Oryginalny żółty panel prędkości po lewej + lista kanałów po prawej |
+
+Designy `6..9` (`designs::is_original`) zachowują oryginalny wygląd: tło z karbonu, jasnoszare nieaktywne segmenty i akcentowy dolny pasek ODO/TRIP/CAN.
 
 Kolor paska RPM: gdy `DashConfig::rpm_gradient` jest włączone, każdy design koloruje zapalone segmenty przez `Theme::rpm_col(t)` (`t` = pozycja / punkt zmiany biegu, przejście `rpm_color_lo` → `rpm_color_hi`), powyżej progu shift zostaje kolor ostrzeżenia.
 

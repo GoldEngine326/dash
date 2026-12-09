@@ -33,7 +33,7 @@ pub fn render_preview(design: u8) -> Vec<u16> {
     let mut cursor = 0usize;
     crate::designs::render_frame(design, &mut fb, &fonts, &theme, &mut st, true, &frame, &mut cursor);
     if crate::designs::has_bottom_band(design) {
-        update_bottom_band(&mut fb, &fonts, &theme, &mut st, true, 125430.4, 42.7, true, false);
+        update_bottom_band(&mut fb, &fonts, &theme, &mut st, true, 125430.4, 42.7, true, false, design);
     }
     fb
 }
