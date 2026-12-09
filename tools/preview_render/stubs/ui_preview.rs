@@ -2,6 +2,8 @@
 pub fn render_preview(design: u8) -> Vec<u16> {
     let mut cfg = DashConfig::default();
     cfg.display_design = design;
+    // RPM_GRADIENT=1 renders with the RPM colour gradient switched on
+    cfg.rpm_gradient = std::env::var("RPM_GRADIENT").is_ok();
     let mut fonts = DashFonts::load();
     let theme = Theme::from_cfg(&cfg);
     fonts.rebuild_caches(&cfg, &theme);
@@ -25,7 +27,7 @@ pub fn render_preview(design: u8) -> Vec<u16> {
     }
     let frame = Frame {
         cfg: &cfg, slots: &slots, vals: &vals,
-        smooth_rpm: 4850.0, smooth_speed: 128.0, disp_rpm: 4850, disp_speed: 128, peak_speed: 128,
+        smooth_rpm: std::env::var("RPM").ok().and_then(|v| v.parse().ok()).unwrap_or(4850.0), smooth_speed: 128.0, disp_rpm: 4850, disp_speed: 128, peak_speed: 128,
         gear: 3, egt_alarm: false, shift_active: false, shift_flash: false,
     };
     let mut cursor = 0usize;

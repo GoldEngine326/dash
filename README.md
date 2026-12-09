@@ -53,7 +53,7 @@ aktualizację. Szczegóły i wymagane sekrety: `BLUETOOTH.md`, sekcja 2a.
    - Protokół (JSON zakończony `\n`, MTU 247, odpowiedzi i telemetria jako notyfikacje) opisuje komentarz `//!` na górze `src/ble.rs`.
 
 7. **Modułowe designy wyświetlacza (`src/designs/`):**
-   - Wszystkie 4 układy ekranu (`classic.rs`, `analog.rs`, `digital_hud.rs`, `racing_gt.rs`) znajdują się w folderze [`src/designs/`](src/designs/README.md).
+   - Wszystkie 6 układów ekranu (`classic.rs`, `analog.rs`, `digital_hud.rs`, `racing_gt.rs`, `prototype.rs`, `arc_hud.rs`) znajdują się w folderze [`src/designs/`](src/designs/README.md).
    - Szczegółowa instrukcja (API renderera, dodawanie designów, ograniczenia, flashowanie nieinteraktywne) znajduje się w [`src/designs/README.md`](src/designs/README.md).
 
 ---

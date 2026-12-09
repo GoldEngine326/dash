@@ -691,6 +691,10 @@ pub(crate) struct Theme {
     pub(crate) unlit: u16,
     pub(crate) unlit_red: u16,
     pub(crate) flash: u16,
+    /// RPM colour gradient (low -> high below the shift point), off = plain accent
+    pub(crate) rpm_grad: bool,
+    pub(crate) rpm_lo: u16,
+    pub(crate) rpm_hi: u16,
 }
 
 #[inline]
@@ -731,7 +735,7 @@ impl Theme {
     fn from_cfg(cfg: &DashConfig) -> Self {
         let bg = cfg.bg_color_rgb565;
         let text = cfg.text_color_rgb565;
-        let unlit = cfg.panel_color_rgb565;
+        let unlit = lerp_rgb565(bg, cfg.panel_color_rgb565, 120);
         let warn = cfg.warning_color_rgb565;
         Self {
             bg,
@@ -744,11 +748,22 @@ impl Theme {
             unlit,
             unlit_red: lerp_rgb565(scale_rgb565(unlit, 120), warn, 70),
             flash: lerp_rgb565(warn, 0xFFFF, 80),
+            rpm_grad: cfg.rpm_gradient,
+            rpm_lo: cfg.rpm_color_lo_rgb565,
+            rpm_hi: cfg.rpm_color_hi_rgb565,
+        }
+    }
+
+    /// Lit RPM colour at `t` = position / shift point (0..1). Plain accent when the gradient is off.
+    #[inline]
+    pub(crate) fn rpm_col(&self, t: f32) -> u16 {
+        if self.rpm_grad {
+            lerp_rgb565(self.rpm_lo, self.rpm_hi, (t.clamp(0.0, 1.0) * 255.0) as u8)
+        } else {
+            self.accent
         }
     }
 }
-
-const BG_PERIOD: usize = 8;
 
 /// Full-screen static background of the active layout (carbon weave + layout decorations such as
 /// the Digital HUD diagonal stripe or the Racing GT accent panel), kept in PSRAM (768 KB) so any
@@ -770,19 +785,8 @@ impl Backdrop {
 
     #[inline(never)]
     fn build(&mut self, th: &Theme, design: u8, key: (u32, u8)) {
-        // 2x2 twill: 4 px fibre bundles alternating horizontal / vertical, brightness ramps across each bundle
-        const RAMP: [u8; 4] = [0, 9, 14, 6];
-        for ty in 0..BG_PERIOD {
-            for x in 0..LCD_WIDTH {
-                let horiz = (((x >> 2) ^ (ty >> 2)) & 1) == 0;
-                let t = if horiz { RAMP[ty & 3] } else { RAMP[x & 3] };
-                self.buf[ty * LCD_WIDTH + x] = lerp_rgb565(th.bg, 0xFFFF, t);
-            }
-        }
-        for y in BG_PERIOD..LCD_HEIGHT {
-            let src = (y % BG_PERIOD) * LCD_WIDTH;
-            self.buf.copy_within(src..src + LCD_WIDTH, y * LCD_WIDTH);
-        }
+        // Flat background (no texture)
+        self.buf.fill(th.bg);
         crate::designs::decorate_backdrop(design, &mut self.buf, th);
         self.key = key;
     }
@@ -880,7 +884,13 @@ impl RpmCache {
         let flash_hot = lerp_rgb565(warn_col, 0xFFFF, 110);
 
         for x in 0..RPM_BAR_W {
-            let norm_c = if x < pre_shift_px {
+            let norm_c = if th.rpm_grad {
+                if x < shift_px {
+                    th.rpm_col(x as f32 / shift_px.max(1) as f32)
+                } else {
+                    warn_col
+                }
+            } else if x < pre_shift_px {
                 let t = ((x * 255) / pre_shift_px.max(1)) as u8;
                 lerp_rgb565(low_primary, primary_col, t)
             } else if x < shift_px {
@@ -1031,6 +1041,8 @@ impl ArcGauge {
             }
             let (lit, unlit) = if a >= red_from {
                 (lit_hi, th.unlit_red)
+            } else if th.rpm_grad && !flash && red_from < 65536 {
+                (th.rpm_col(a as f32 / red_from.max(1) as f32), th.unlit)
             } else {
                 (lit_lo, th.unlit)
             };
@@ -1141,7 +1153,7 @@ pub struct DashFonts {
 impl DashFonts {
     #[inline(never)]
     pub fn load() -> Self {
-        use crate::designs::analog::{ARC_CY, ARC_RPM_CX, ARC_R_IN, ARC_R_OUT, ARC_SPD_CX};
+        use crate::designs::analog::{ARC_CY, ARC_RPM_CX, ARC_R_IN, ARC_R_OUT, ARC_SPD_CX, SPD_R_IN, SPD_R_OUT};
 
         let mut fb_states = Vec::with_capacity(16);
         fb_states.push(FbState::default());
@@ -1163,7 +1175,7 @@ impl DashFonts {
             rpm_cache: RpmCache::new(),
             bg: Backdrop::new(),
             arc_rpm: ArcGauge::new(ARC_RPM_CX, ARC_CY, ARC_R_IN, ARC_R_OUT),
-            arc_spd: ArcGauge::new(ARC_SPD_CX, ARC_CY, ARC_R_IN, ARC_R_OUT),
+            arc_spd: ArcGauge::new(ARC_SPD_CX, ARC_CY, SPD_R_IN, SPD_R_OUT),
             fb_states,
         }
     }
@@ -1174,7 +1186,7 @@ impl DashFonts {
         self.rpm_cache.rebuild(cfg, th);
         self.bg.key = (u32::MAX, u8::MAX);
         self.arc_rpm.build(((self.rpm_cache.rpm_max / 500.0).round() as usize).clamp(2, 40));
-        self.arc_spd.build(24);
+        self.arc_spd.build(48);
     }
 }
 
@@ -1431,6 +1443,8 @@ fn dimmed_cfg(cfg: &DashConfig, pct: u8) -> DashConfig {
         c.warning_color_rgb565 = scale_rgb565(c.warning_color_rgb565, factor);
         c.text_color_rgb565 = scale_rgb565(c.text_color_rgb565, text_factor);
         c.panel_color_rgb565 = scale_rgb565(c.panel_color_rgb565, factor);
+        c.rpm_color_lo_rgb565 = scale_rgb565(c.rpm_color_lo_rgb565, factor);
+        c.rpm_color_hi_rgb565 = scale_rgb565(c.rpm_color_hi_rgb565, factor);
     }
     c
 }
@@ -1479,6 +1493,8 @@ pub(crate) enum TileKind {
     Value,
     /// Channel-list row: caption + unit, big right-aligned value, red row on alarm.
     List,
+    /// Tall card: caption on top, value bottom-left, vertical bar filling upwards on the right.
+    Column,
 }
 
 #[derive(Clone, Copy)]
@@ -1520,8 +1536,9 @@ pub(crate) fn update_tiles(
         let redraw_all = full || st.slot_alarms[i] != alarm;
         if redraw_all || (st.slot_vals[i] != val && updated < 2) {
             match r.kind {
-                TileKind::Linear => draw_linear_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
-                TileKind::Value => draw_value_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
+                TileKind::Linear => draw_card_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
+                TileKind::Value => draw_card_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
+                TileKind::Column => draw_column_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
                 TileKind::List => draw_list_row(fb, fonts, th, r, slot, val, alarm, redraw_all),
             }
             if !redraw_all {
@@ -1534,15 +1551,54 @@ pub(crate) fn update_tiles(
     *cursor = (*cursor + 2) % 6;
 }
 
+
+/// Rounded rectangle with anti-aliased corners (blends the corner edge with what is in `fb`).
+#[inline(never)]
+pub(crate) fn fill_round_rect(fb: &mut [u16], x: usize, y: usize, w: usize, h: usize, r: usize, color: u16) {
+    let r = r.min(w / 2).min(h / 2);
+    if r == 0 {
+        fill_rect(fb, x, y, w, h, color);
+        return;
+    }
+    fill_rect(fb, x, y + r, w, h - 2 * r, color);
+    let rf = r as f32;
+    for dy in 0..r {
+        // centre of this pixel row relative to the corner circle centre
+        let cy = rf - (dy as f32 + 0.5);
+        for (row, _top) in [(y + dy, true), (y + h - 1 - dy, false)] {
+            if row >= LCD_HEIGHT {
+                continue;
+            }
+            let o = row * LCD_WIDTH;
+            fill_rect(fb, x + r, row, w - 2 * r, 1, color);
+            for dx in 0..r {
+                let cx = rf - (dx as f32 + 0.5);
+                // (r^2 - d^2) / 2r ~= r - d near the edge: anti-aliasing without a per-pixel sqrt
+                let cov = ((rf * rf - (cx * cx + cy * cy)) / (2.0 * rf) + 0.5).clamp(0.0, 1.0);
+                if cov <= 0.0 {
+                    continue;
+                }
+                for px in [x + dx, x + w - 1 - dx] {
+                    if px < LCD_WIDTH {
+                        fb[o + px] = if cov >= 1.0 { color } else { lerp_rgb565(fb[o + px], color, (cov * 255.0) as u8) };
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Card surface colour used by tiles and panels (a touch lighter than the background).
 #[inline]
-fn fmt_scale_num(buf: &mut StackStr<16>, v: f32) {
-    buf.clear();
-    let _ = write!(buf, "{}", v.round() as i32);
+pub(crate) fn card_color(th: &Theme) -> u16 {
+    lerp_rgb565(th.bg, th.text, 22)
 }
 
+/// uDash card tile: rounded card, accent stripe on the left, caption + unit on top,
+/// big right-aligned value and a thin pill bar at the bottom. Used by Linear and Value tiles.
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
-fn draw_linear_tile(
+fn draw_card_tile(
     fb: &mut [u16],
     fonts: &DashFonts,
     th: &Theme,
@@ -1553,149 +1609,104 @@ fn draw_linear_tile(
     alarm: bool,
     full: bool,
 ) {
-    let bx0 = r.x + 8;
-    let bw = r.w - 16;
-    // (scale baseline, rule y, bar top, bar bottom margin, bracket line from bottom, caption baseline from bottom)
-    let compact = r.h < 90;
-    let (num_dy, rule_dy, bar_dy, bot_pad, line_up, cap_up) =
-        if compact { (12, 15, 23, 17, 8, 2) } else { (14, 18, 28, 24, 9, 4) };
-    let bar_top = r.y + bar_dy;
-    let bh = r.h - bar_dy - bot_pad;
+    let base = card_color(th);
+    let card = if alarm { lerp_rgb565(base, th.warn, 60) } else { base };
+    let stripe = if alarm { th.warn } else { th.accent };
+    let pad = 16usize;
+    let bar_h = 6usize;
+    let bar_y = r.y + r.h - 16;
+    let bar_x0 = r.x + pad;
+    let bar_w = r.w - pad - 12;
 
     if full {
         fonts.bg.fill(fb, r.x, r.y, r.w, r.h);
-        let (lo, hi, show) = slot_scale(slot.bar_kind, cfg);
-
-        // Scale: horizontal rule with hanging ticks, numbers above
-        let rule_y = r.y + rule_dy;
-        fill_rect(fb, bx0, rule_y, bw, 2, th.line);
-        let (maj_h, min_h) = if compact { (5, 3) } else { (6, 3) };
-        for q in 0..=4usize {
-            let tx = bx0 + (q * (bw - 2)) / 4;
-            let major = q % 2 == 0;
-            fill_rect(fb, tx, rule_y + 2, if major { 2 } else { 1 }, if major { maj_h } else { min_h }, th.line);
-        }
-        if show {
-            let lut = make_alpha_lut(th.bg, th.text);
-            let mut buf = StackStr::<16>::new();
-            let base = (r.y + num_dy) as i32;
-            fmt_scale_num(&mut buf, lo);
-            fonts.small.draw_str_lut(fb, bx0 as i32, base, buf.as_str(), &lut);
-            fmt_scale_num(&mut buf, (lo + hi) * 0.5);
-            fonts.small.draw_str_centered_lut(fb, (bx0 + bw / 2) as i32, base, buf.as_str(), &lut);
-            fmt_scale_num(&mut buf, hi);
-            fonts.small.draw_str_right_lut(fb, (bx0 + bw) as i32, base, buf.as_str(), &lut);
-        }
-
-        // Bracket with the caption breaking the bottom line
-        let base_y = r.y + r.h - line_up;
-        let lbl = slot.label.as_str();
-        let lw = fonts.small.measure_str(lbl).max(0) as usize;
-        let cx = r.x + r.w / 2;
-        let gap0 = cx.saturating_sub(lw / 2 + 6).max(r.x + 2);
-        let gap1 = (cx + lw / 2 + 6).min(r.x + r.w - 2);
-        let vert_top = bar_top + bh / 2;
-        fill_rect(fb, r.x, base_y, gap0 - r.x, 2, th.line);
-        fill_rect(fb, gap1, base_y, r.x + r.w - gap1, 2, th.line);
-        fill_rect(fb, r.x, vert_top, 2, base_y + 2 - vert_top, th.line);
-        fill_rect(fb, r.x + r.w - 2, vert_top, 2, base_y + 2 - vert_top, th.line);
-        let lbl_lut = make_alpha_lut(th.bg, if alarm { th.warn } else { th.text });
+        fill_round_rect(fb, r.x, r.y, r.w, r.h, 10, card);
+        fill_round_rect(fb, r.x + 6, r.y + 10, 4, r.h - 20, 2, stripe);
+        let cap_lut = make_alpha_lut(card, if alarm { th.warn } else { lerp_rgb565(card, th.text, 190) });
+        let unit_lut = make_alpha_lut(card, th.dim);
+        fonts
+            .small_bold
+            .draw_str_lut(fb, (r.x + pad) as i32, (r.y + 22) as i32, slot.label.as_str(), &cap_lut);
         fonts
             .small
-            .draw_str_centered_lut(fb, cx as i32, (r.y + r.h - cap_up) as i32, lbl, &lbl_lut);
-    }
-
-    // Bar with the value printed inside (ADU style)
-    let ratio = slot_ratio(slot, scaled_val, cfg);
-    let fill_px = ((ratio * bw as f32).round() as usize).min(bw);
-    let lit = if alarm || ratio >= 0.88 { th.warn } else { th.accent };
-    fill_rect(fb, bx0, bar_top, fill_px, bh, lit);
-    fill_rect(fb, bx0 + fill_px, bar_top, bw - fill_px, bh, th.unlit);
-
-    let mut buf = StackStr::<16>::new();
-    format_slot_value(&mut buf, slot, scaled_val);
-    let unit = slot.unit.as_str();
-    let big = fonts.num.measure_str(buf.as_str()) + fonts.label.measure_str(unit) + 22 <= bw as i32 && bh >= 44;
-    let (vfont, vh) = if big { (&fonts.num, 42) } else { (&fonts.num_md, 29) };
-    let base_y = (bar_top + (bh + vh) / 2) as i32;
-    let tx = (bx0 + 8) as i32;
-    let split = (bx0 + fill_px) as i32;
-    let lut_lit = make_alpha_lut(lit, ink_for(lit));
-    let lut_unlit = make_alpha_lut(th.unlit, ink_for(th.unlit));
-    let end_x = vfont.draw_str_split(fb, tx, base_y, buf.as_str(), split, &lut_lit, &lut_unlit);
-    if !unit.is_empty() {
-        let ufont = if big { &fonts.label } else { &fonts.small };
-        ufont.draw_str_split(fb, end_x + 5, base_y, unit, split, &lut_lit, &lut_unlit);
-    }
-}
-
-#[inline(never)]
-#[allow(clippy::too_many_arguments)]
-fn draw_value_tile(
-    fb: &mut [u16],
-    fonts: &DashFonts,
-    th: &Theme,
-    cfg: &DashConfig,
-    r: TileRect,
-    slot: &ResolvedSlot,
-    scaled_val: i32,
-    alarm: bool,
-    full: bool,
-) {
-    let bar_top = r.y + r.h - 46;
-    let bar_h = 20usize;
-    let (lo, hi, show) = slot_scale(slot.bar_kind, cfg);
-
-    if full {
-        fonts.bg.fill(fb, r.x, r.y, r.w, r.h);
-        let lbl_lut = make_alpha_lut(th.bg, if alarm { th.warn } else { th.text });
-        let unit_lut = make_alpha_lut(th.bg, th.dim);
-        fonts
-            .small
-            .draw_str_lut(fb, (r.x + 2) as i32, (r.y + 14) as i32, slot.label.as_str(), &lbl_lut);
-        fonts
-            .small
-            .draw_str_right_lut(fb, (r.x + r.w - 2) as i32, (r.y + 14) as i32, slot.unit.as_str(), &unit_lut);
-        // Bar frame + scale numbers
-        fill_rect(fb, r.x, bar_top, r.w, bar_h, th.line);
-        if show {
-            let lut = make_alpha_lut(th.bg, th.text);
-            let mut buf = StackStr::<16>::new();
-            let base = (bar_top + bar_h + 16) as i32;
-            fmt_scale_num(&mut buf, lo);
-            fonts.small.draw_str_lut(fb, r.x as i32, base, buf.as_str(), &lut);
-            fmt_scale_num(&mut buf, (lo + hi) * 0.5);
-            fonts.small.draw_str_centered_lut(fb, (r.x + r.w / 2) as i32, base, buf.as_str(), &lut);
-            fmt_scale_num(&mut buf, hi);
-            fonts.small.draw_str_right_lut(fb, (r.x + r.w) as i32, base, buf.as_str(), &lut);
-        }
+            .draw_str_right_lut(fb, (r.x + r.w - 12) as i32, (r.y + 22) as i32, slot.unit.as_str(), &unit_lut);
     } else {
-        fonts.bg.fill(fb, r.x, r.y + 18, r.w, bar_top - 4 - (r.y + 18));
+        fill_rect(fb, r.x + pad, r.y + 27, r.w - pad - 10, bar_y - 3 - (r.y + 27), card);
     }
 
-    // Big right-aligned value
-    let val_lut = make_alpha_lut(th.bg, if alarm { th.warn } else { th.text });
     let mut buf = StackStr::<16>::new();
     format_slot_value(&mut buf, slot, scaled_val);
-    let vfont = if fonts.num.measure_str(buf.as_str()) <= (r.w - 4) as i32 {
+    let val_lut = make_alpha_lut(card, if alarm { th.warn } else { th.text });
+    let vfont = if fonts.num.measure_str(buf.as_str()) <= (r.w - pad - 14) as i32 && r.h >= 96 {
         &fonts.num
     } else {
         &fonts.num_md
     };
-    vfont.draw_str_right_lut(fb, (r.x + r.w - 2) as i32, (bar_top - 8) as i32, buf.as_str(), &val_lut);
+    vfont.draw_str_right_lut(fb, (r.x + r.w - 12) as i32, (bar_y - 8) as i32, buf.as_str(), &val_lut);
 
-    // Framed bar: lit part + dark track, split into quarters by background-coloured gaps
+    // Thin pill bar: dim track + lit part
     let ratio = slot_ratio(slot, scaled_val, cfg);
-    let ix = r.x + 2;
-    let iw = r.w - 4;
-    let iy = bar_top + 2;
-    let ih = bar_h - 4;
-    let fill_px = ((ratio * iw as f32).round() as usize).min(iw);
+    let fill_px = ((ratio * bar_w as f32).round() as usize).min(bar_w);
     let lit = if alarm || ratio >= 0.88 { th.warn } else { th.accent };
-    fill_rect(fb, ix, iy, fill_px, ih, lit);
-    fill_rect(fb, ix + fill_px, iy, iw - fill_px, ih, th.face);
-    for q in 1..4usize {
-        fill_rect(fb, ix + (q * iw) / 4 - 1, iy, 2, ih, th.line);
+    let track = lerp_rgb565(card, th.unlit, 70);
+    fill_rect(fb, bar_x0, bar_y, bar_w, bar_h, card);
+    fill_round_rect(fb, bar_x0, bar_y, bar_w, bar_h, 3, track);
+    if fill_px >= 2 {
+        fill_round_rect(fb, bar_x0, bar_y, fill_px.max(6), bar_h, 3, lit);
+    }
+}
+
+/// Tall column card: caption + unit on top, value bottom-left, vertical pill bar on the right.
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn draw_column_tile(
+    fb: &mut [u16],
+    fonts: &DashFonts,
+    th: &Theme,
+    cfg: &DashConfig,
+    r: TileRect,
+    slot: &ResolvedSlot,
+    scaled_val: i32,
+    alarm: bool,
+    full: bool,
+) {
+    let base = card_color(th);
+    let card = if alarm { lerp_rgb565(base, th.warn, 60) } else { base };
+    let bar_w = 10usize;
+    let bar_x = r.x + r.w - 12 - bar_w;
+    let bar_y0 = r.y + 12;
+    let bar_h = r.h - 24;
+    if full {
+        fonts.bg.fill(fb, r.x, r.y, r.w, r.h);
+        fill_round_rect(fb, r.x, r.y, r.w, r.h, 10, card);
+        let cap_lut = make_alpha_lut(card, if alarm { th.warn } else { lerp_rgb565(card, th.text, 190) });
+        let unit_lut = make_alpha_lut(card, th.dim);
+        fonts.small_bold.draw_str_lut(fb, (r.x + 12) as i32, (r.y + 24) as i32, slot.label.as_str(), &cap_lut);
+        fonts.small.draw_str_lut(fb, (r.x + 12) as i32, (r.y + 44) as i32, slot.unit.as_str(), &unit_lut);
+    } else {
+        fill_rect(fb, r.x + 8, r.y + 52, bar_x - 4 - (r.x + 8), r.h - 60, card);
+    }
+
+    let mut buf = StackStr::<16>::new();
+    format_slot_value(&mut buf, slot, scaled_val);
+    let val_lut = make_alpha_lut(card, if alarm { th.warn } else { th.text });
+    let room = (bar_x - 6 - (r.x + 10)) as i32;
+    // Same font for every column of this width, so neighbouring values line up
+    let vfont = if fonts.num.measure_str("888") <= room && fonts.num.measure_str(buf.as_str()) <= room {
+        &fonts.num
+    } else {
+        &fonts.num_md
+    };
+    vfont.draw_str_lut(fb, (r.x + 10) as i32, (r.y + r.h - 14) as i32, buf.as_str(), &val_lut);
+
+    let ratio = slot_ratio(slot, scaled_val, cfg);
+    let lit_h = ((ratio * bar_h as f32).round() as usize).min(bar_h);
+    let lit = if alarm || ratio >= 0.88 { th.warn } else { th.accent };
+    fill_rect(fb, bar_x, bar_y0, bar_w, bar_h, card);
+    fill_round_rect(fb, bar_x, bar_y0, bar_w, bar_h, 5, lerp_rgb565(card, th.unlit, 70));
+    if lit_h >= 2 {
+        let h = lit_h.max(10);
+        fill_round_rect(fb, bar_x, bar_y0 + bar_h - h, bar_w, h, 5, lit);
     }
 }
 
@@ -1716,9 +1727,9 @@ fn draw_list_row(
     let x0 = r.x - 12;
     if full {
         if alarm {
-            fill_rect(fb, x0, r.y + 2, LCD_WIDTH - 4 - x0, r.h - 3, th.warn);
+            fill_rect(fb, x0, r.y + 2, r.w + 24, r.h - 3, th.warn);
         } else {
-            fonts.bg.fill(fb, x0, r.y + 2, LCD_WIDTH - 4 - x0, r.h - 3);
+            fonts.bg.fill(fb, x0, r.y + 2, r.w + 24, r.h - 3);
         }
         let cap_lut = make_alpha_lut(row_bg, if alarm { dim_white() } else { lerp_rgb565(th.bg, th.text, 200) });
         let unit_lut = make_alpha_lut(row_bg, if alarm { dim_white() } else { th.dim });
@@ -2024,17 +2035,21 @@ fn update_bottom_band(
         return;
     }
 
-    let band = th.accent;
-    let ink = ink_for(band);
+    // Dark strip with a thin accent rule on top; captions dimmed, values in the text colour
+    let band = card_color(th);
     fill_rect(fb, 0, BAND_Y, LCD_WIDTH, BAND_H, band);
-    let lut = make_alpha_lut(band, ink);
+    fill_rect(fb, 0, BAND_Y, LCD_WIDTH, 2, th.accent);
+    let lut = make_alpha_lut(band, th.text);
+    let cap = make_alpha_lut(band, th.dim);
     let lut_warn = make_alpha_lut(band, th.warn);
+    fill_rect(fb, 284, BAND_Y + 12, 1, BAND_H - 22, lerp_rgb565(band, th.line, 120));
+    fill_rect(fb, 540, BAND_Y + 12, 1, BAND_H - 22, lerp_rgb565(band, th.line, 120));
 
-    let cap_y = (BAND_Y + 17) as i32;
-    let val_y = (BAND_Y + 52) as i32;
-    fonts.small.draw_str_lut(fb, 14, cap_y, "ODO", &lut);
-    fonts.small.draw_str_lut(fb, 300, cap_y, "TRIP", &lut);
-    fonts.small.draw_str_right_lut(fb, 786, cap_y, "CAN BUS", &lut);
+    let cap_y = (BAND_Y + 19) as i32;
+    let val_y = (BAND_Y + 53) as i32;
+    fonts.small_bold.draw_str_lut(fb, 14, cap_y, "ODO", &cap);
+    fonts.small_bold.draw_str_lut(fb, 300, cap_y, "TRIP", &cap);
+    fonts.small_bold.draw_str_right_lut(fb, 786, cap_y, "CAN", &cap);
 
     let mut buf = StackStr::<32>::new();
     let _ = write!(&mut buf, "{:06}.{}", odo_tenths / 10, odo_tenths % 10);
@@ -2053,7 +2068,10 @@ fn update_bottom_band(
         1 => ("DEMO SIM", &lut),
         _ => ("NO SIGNAL", &lut_warn),
     };
+    let sw = fonts.label.measure_str(status_str);
     fonts.label.draw_str_right_lut(fb, 786, val_y - 2, status_str, slut);
+    let dot = if status_mode == 2 { th.accent } else { th.warn };
+    fill_circle(fb, 786 - sw - 14, val_y - 10, 6, dot);
 
     prev.odo_tenths = odo_tenths;
     prev.trip_tenths = trip_tenths;

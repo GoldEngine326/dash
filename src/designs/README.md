@@ -9,10 +9,14 @@ Ten katalog zawiera wszystkie układy graficzne ekranu (`display_design`) dla **
 | Plik | `display_design` | Nazwa w Web UI | Dolny pasek (`has_bottom_band`) | Dekoracja tła (`decorate_backdrop`) | Opis układu |
 | :--- | :---: | :--- | :---: | :---: | :--- |
 | `mod.rs` | — | — | — | — | Rejestr designów (`DESIGN_COUNT`, `MAX_DESIGN_ID`), `has_bottom_band`, `decorate_backdrop`, `render_frame` |
-| `classic.rs` | `0` | `Klasyczny` | Tak | Brak (czysty splot karbonowy) | Płynna wstęga RPM u góry (`update_rpm_ribbon`), duży pochyły bieg + prędkość + RPM w centrum, `2x3` boczne kafelki `TileKind::Linear` |
-| `analog.rs` | `1` | `Zegary Analogowe` | Tak | Brak | Dwa segmentowe zegary łukowe (`ArcGauge`: RPM z biegiem w środku po lewej, prędkość po prawej), 2 kafelki `TileKind::Value` w środku + 4 `TileKind::Linear` na dole |
-| `digital_hud.rs` | `2` | `Cyfrowy HUD` | Nie (pełna wysokość) | Tak (`decorate_backdrop`: ukośny pas i linia cięcia z kółkiem) | Zakrzywiony segmentowy pasek RPM typu ADU „swoosh”, duży pochyły bieg, pochylona tablica prędkości, `2x3` kafelki `TileKind::Linear` na dole |
-| `racing_gt.rs` | `3` | `Wyścigowy GT` | Nie (pełna wysokość) | Tak (`decorate_backdrop`: lewy panel akcentowy z rastrem kropek i separatorami listy) | Lewy panel akcentowy (ogromna prędkość, słupkowy RPM, `PEAK` km/h, tarcza biegu) + 6-wierszowa lista kanałów `TileKind::List` po prawej |
+| `classic.rs` | `0` | `Klasyczny` | Tak | Brak (gładkie tło) | Płynna wstęga RPM u góry (`update_rpm_ribbon`), rząd prędkość · bieg · RPM, 6 pionowych kart `TileKind::Column` w jednym rzędzie |
+| `analog.rs` | `1` | `Analogowy` | Tak | Brak | Jeden centralny zegar: zewnętrzny pierścień RPM + wewnętrzny pierścień prędkości (`ArcGauge`), bieg i prędkość w tarczy, RPM pod zegarem, 3 + 3 karty `TileKind::Value` po bokach |
+| `digital_hud.rs` | `2` | `Cyfrowy HUD` | Nie (pełna wysokość) | Tak (`decorate_backdrop`: linia podziału) | Pionowa, zwężająca się kolumna segmentów RPM ze skalą po lewej, bieg / prędkość / RPM w środku, `2x3` karty `TileKind::Value` po prawej |
+| `racing_gt.rs` | `3` | `Wyścigowy GT` | Nie (pełna wysokość) | Tak (`decorate_backdrop`: ciemny panel z akcentowym paskiem na skośnej krawędzi, separatory listy) | 6-wierszowa lista kanałów `TileKind::List` po lewej + panel po prawej (ogromna prędkość, zaokrąglony słupkowy RPM, `PEAK` km/h, tarcza biegu) |
+| `prototype.rs` | `4` | `Prototyp` | Nie (pełna wysokość) | Tak (gniazda diod, tor linii RPM, panel środkowy z pierścieniem) | 15 okrągłych diod shift-light + cienka linia RPM, bieg w pierścieniu, prędkość i RPM w środkowym panelu, 3 + 3 karty `TileKind::Value` |
+| `arc_hud.rs` | `5` | `Łuk HUD` | Nie (pełna wysokość) | Tak (szyna nad łukiem) | Segmentowy łuk RPM przez całą szerokość (wycinki dużego okręgu, AA bez trygonometrii na piksel), RPM pod szczytem łuku, duży pochyły bieg, pochylona tablica prędkości, `2x3` karty `TileKind::Linear` |
+
+Kolor paska RPM: gdy `DashConfig::rpm_gradient` jest włączone, każdy design koloruje zapalone segmenty przez `Theme::rpm_col(t)` (`t` = pozycja / punkt zmiany biegu, przejście `rpm_color_lo` → `rpm_color_hi`), powyżej progu shift zostaje kolor ostrzeżenia.
 
 ---
 
@@ -73,7 +77,7 @@ Ten katalog zawiera wszystkie układy graficzne ekranu (`display_design`) dla **
    - W pętli renderowania nie używaj `String`, `format!` ani lokalnych `Vec` — używaj `StackStr::<N>` oraz `core::fmt::Write`.
    - Duże tablice cache (> 512 B) alokuj jednorazowo w `DashFonts::load()` / `rebuild_caches()`, aby ESP-IDF umieścił je w 8 MB Octal PSRAM zamiast wewnętrznego SRAM (który jest krytyczny dla DMA LCD i Wi-Fi).
 4. **Bug backendu Xtensa LLVM (`Cannot select PCREL_WRAPPER`)**:
-   - Trzymaj funkcje pomocnicze ze stałymi `f32` lub dużymi blokami renderującymi z atrybutem `#[inline(never)]` (patrz `sw_top_diag`, `sw_top_flat`, `sw_bot_diag` w `digital_hud.rs`).
+   - Trzymaj funkcje pomocnicze ze stałymi `f32` lub dużymi blokami renderującymi z atrybutem `#[inline(never)]` (patrz `ar_ends`, `draw_ar_segment` w `arc_hud.rs`).
    - Nie usuwaj `opt-level = "s"` z `Cargo.toml` ani `-C llvm-args=-vectorize-slp=false` z `.cargo/config.toml`.
 5. **Wydajność (~49 FPS zablokowane na VSYNC)**:
    - Zero funkcji trygonometrycznych (`sin`/`cos`/`atan2`/`sqrt`) na pojedynczym pikselu w pętli klatki — ciężką geometrię prekomputuj przy starcie lub przy `full == true`.

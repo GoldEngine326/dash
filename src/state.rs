@@ -497,6 +497,14 @@ fn default_ble_pin() -> u32 {
     123456
 }
 
+fn default_rpm_color_lo() -> u16 {
+    rgb888_to_565(40, 220, 90)
+}
+
+fn default_rpm_color_hi() -> u16 {
+    rgb888_to_565(255, 140, 0)
+}
+
 fn default_gear_tol_pct() -> u8 {
     18
 }
@@ -514,6 +522,16 @@ pub struct DashConfig {
     pub text_color_rgb565: u16,
     /// Unlit RPM segments / bargraph track color in RGB565
     pub panel_color_rgb565: u16,
+    /// RPM bar colour follows the RPM: low colour at idle blending into the high colour at the
+    /// shift point (above it the warning colour is used as before)
+    #[serde(default)]
+    pub rpm_gradient: bool,
+    /// RPM bar colour at low RPM (RGB565), used when `rpm_gradient` is on
+    #[serde(default = "default_rpm_color_lo")]
+    pub rpm_color_lo_rgb565: u16,
+    /// RPM bar colour just below the shift point (RGB565), used when `rpm_gradient` is on
+    #[serde(default = "default_rpm_color_hi")]
+    pub rpm_color_hi_rgb565: u16,
     /// Maximum RPM scale on bar
     pub rpm_max: u16,
     /// Shift-light activation threshold RPM
@@ -754,11 +772,14 @@ impl DashConfig {
 impl Default for DashConfig {
     fn default() -> Self {
         Self {
-            bg_color_rgb565: rgb888_to_565(20, 20, 22),       // ADU carbon charcoal
-            primary_color_rgb565: rgb888_to_565(255, 200, 0), // ECUMASTER yellow (lit segments, band)
+            bg_color_rgb565: rgb888_to_565(20, 20, 22),       // charcoal
+            primary_color_rgb565: rgb888_to_565(255, 200, 0), // yellow (lit segments, accents)
             warning_color_rgb565: rgb888_to_565(235, 25, 25), // Redline / alarm red
             text_color_rgb565: rgb888_to_565(255, 255, 255),  // White digits & scales
             panel_color_rgb565: rgb888_to_565(140, 140, 144), // Grey unlit segments / bar tracks
+            rpm_gradient: false,
+            rpm_color_lo_rgb565: default_rpm_color_lo(),
+            rpm_color_hi_rgb565: default_rpm_color_hi(),
             rpm_max: 8000,
             rpm_shift: 6800,
             egt_alarm_c: 850,

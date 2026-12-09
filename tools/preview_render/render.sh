@@ -14,7 +14,7 @@ python3 - "$W" "$OUT" <<'PY'
 import sys
 from PIL import Image
 w, out = sys.argv[1], sys.argv[2]
-for d in range(4):
+for d in range(6):
     im = Image.open(f"{w}/design{d}.ppm").convert("RGB")
     im.save(f"{out}/design{d}.png")
     im.resize((400, 240), Image.LANCZOS).save(f"{out}/thumb{d}.jpg", quality=72, optimize=True)

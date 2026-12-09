@@ -1,84 +1,66 @@
-//! DESIGN 3: Racing GT — ADU accent panel (huge speed, RPM bargraph, PEAK, gear disc) with a
-//! halftone dot field and slanted edge, plus a 6-row channel list on the right (no bottom band).
+//! DESIGN 3: Racing GT — 6-row channel list on the left, dark speed panel on the right (huge
+//! speed, rounded RPM bargraph, PEAK, gear disc) with an accent-striped slanted edge (no band).
 
 use std::fmt::Write;
 
 use crate::board::{LCD_HEIGHT, LCD_WIDTH};
 use crate::state::rgb888_to_565;
 use crate::ui::{
-    draw_circle_ring, fill_rect, format_gear_str, ink_for, lerp_rgb565, make_alpha_lut,
-    scale_rgb565, tile, update_tiles, DashFonts, FbState, Frame, RpmCache, StackStr, Theme,
+    card_color, draw_circle_ring, fill_rect, format_gear_str, lerp_rgb565, make_alpha_lut, tile, update_tiles, DashFonts, FbState, Frame, RpmCache, StackStr, Theme,
     TileKind, TileRect,
 };
 
-const PANEL_X0: f32 = 520.0;
+/// Mirrored layout: channel list on the left, speed panel on the right.
+const PANEL_X0: f32 = 280.0;
+const OX: usize = 316;
+const OXI: i32 = OX as i32;
 const PANEL_SLOPE: f32 = 0.106;
-const DOT_X0: f32 = 300.0;
-const DOT_Y1: f32 = 290.0;
-const DOT_PITCH: usize = 7;
-const PB_X0: usize = 22;
-const PB_X1: usize = 456;
+const PB_X0: usize = 22 + OX;
+const PB_X1: usize = 456 + OX;
 const PB_Y: usize = 260;
 const PB_H: usize = 38;
-const PG_CX: i32 = 410;
+const PG_CX: i32 = 410 + OXI;
 const PG_CY: i32 = 372;
 const PG_R: f32 = 42.0;
 const LIST_ROW_H: usize = 80;
 
 #[inline]
 fn panel_edge(y: f32) -> f32 {
-    PANEL_X0 - y * PANEL_SLOPE
+    PANEL_X0 + y * PANEL_SLOPE
 }
 
-/// Backdrop decoration: accent panel with an anti-aliased slanted edge, a halftone dot field
-/// fading towards the bottom-left, and separators between the channel-list rows.
+/// Backdrop decoration: dark card panel with an anti-aliased slanted edge and an accent stripe
+/// along it, plus separators between the channel-list rows.
 #[inline(never)]
 pub(crate) fn decorate_backdrop(buf: &mut [u16], th: &Theme) {
-    let dot_col = scale_rgb565(th.accent, 205);
-    let half = DOT_PITCH as f32 * 0.5;
     for y in 0..LCD_HEIGHT {
         let yf = y as f32 + 0.5;
         let xe = panel_edge(yf);
         let row = y * LCD_WIDTH;
-        for x in 0..((xe.ceil() as usize + 1).min(LCD_WIDTH)) {
+        for x in (xe.floor() as usize).saturating_sub(1)..LCD_WIDTH {
             let xf = x as f32;
-            let cov = (xe - xf).clamp(0.0, 1.0);
+            let cov = (xf + 1.0 - xe).clamp(0.0, 1.0);
             if cov <= 0.0 {
                 continue;
             }
-            let mut c = th.accent;
-            if xf > DOT_X0 && yf < DOT_Y1 {
-                let cx = ((x / DOT_PITCH) * DOT_PITCH) as f32 + half;
-                let cy = ((y / DOT_PITCH) * DOT_PITCH) as f32 + half;
-                let fx = ((cx - DOT_X0) / (panel_edge(cy) - DOT_X0)).clamp(0.0, 1.0);
-                let fy = (1.0 - cy / DOT_Y1).clamp(0.0, 1.0);
-                let r = 3.3 * fx * fy.sqrt();
-                if r > 0.35 {
-                    let dx = xf + 0.5 - cx;
-                    let dy = yf - cy;
-                    let d = (dx * dx + dy * dy).sqrt();
-                    let dc = (r - d + 0.5).clamp(0.0, 1.0);
-                    if dc > 0.0 {
-                        c = lerp_rgb565(c, dot_col, (dc * 255.0) as u8);
-                    }
-                }
-            }
+            // Dark card panel; accent stripe along the slanted edge
+            let c = if xf - xe < 7.0 { th.accent } else { card_color(th) };
             buf[row + x] = if cov >= 1.0 { c } else { lerp_rgb565(buf[row + x], c, (cov * 255.0) as u8) };
         }
     }
     let sep = lerp_rgb565(th.bg, th.line, 50);
     for k in 1..6 {
         let y = k * LIST_ROW_H;
-        let x0 = (panel_edge(y as f32) as usize + 10).min(LCD_WIDTH);
-        buf[y * LCD_WIDTH + x0..y * LCD_WIDTH + LCD_WIDTH - 8].fill(sep);
+        let x1 = (panel_edge(y as f32) as usize).saturating_sub(10);
+        buf[y * LCD_WIDTH + 8..y * LCD_WIDTH + x1].fill(sep);
     }
 }
 
 fn panel_list_rects() -> [TileRect; 6] {
     core::array::from_fn(|k| {
         let y = k * LIST_ROW_H;
-        let x = panel_edge((y + LIST_ROW_H / 2) as f32) as usize + 22;
-        tile(x, y, 784 - x, LIST_ROW_H, TileKind::List)
+        let x1 = panel_edge((y + LIST_ROW_H / 2) as f32) as usize - 22;
+        tile(16, y, x1 - 16, LIST_ROW_H, TileKind::List)
     })
 }
 
@@ -100,8 +82,7 @@ fn update_panel_bar(fb: &mut [u16], fonts: &DashFonts, th: &Theme, prev: &mut Fb
     } else {
         (prev.seg_lit.min(lit) as usize, (prev.seg_lit.max(lit) as usize).min(n))
     };
-    let ink = ink_for(th.accent);
-    let unlit = lerp_rgb565(th.accent, ink, 60);
+    let unlit = lerp_rgb565(card_color(th), th.unlit, 70);
     let shift_seg = (cache.shift_ratio * n as f32).round() as usize;
     let span = (PB_X1 - PB_X0) as f32;
     for i in s0..s1 {
@@ -113,9 +94,10 @@ fn update_panel_bar(fb: &mut [u16], fonts: &DashFonts, th: &Theme, prev: &mut Fb
         } else if flash || i >= shift_seg {
             th.warn
         } else {
-            ink
+            th.rpm_col(i as f32 / shift_seg.max(1) as f32)
         };
-        fill_rect(fb, x0, PB_Y, x1 - x0, PB_H, col);
+        fonts.bg.fill(fb, x0, PB_Y, x1 - x0, PB_H);
+        crate::ui::fill_round_rect(fb, x0, PB_Y, x1 - x0, PB_H, 3, col);
     }
     prev.seg_lit = lit;
     prev.bar_flash = flash;
@@ -124,11 +106,12 @@ fn update_panel_bar(fb: &mut [u16], fonts: &DashFonts, th: &Theme, prev: &mut Fb
 #[inline(never)]
 fn draw_static_panel(fb: &mut [u16], fonts: &DashFonts, th: &Theme, alarm: bool) {
     let cache = &fonts.rpm_cache;
-    let ink = ink_for(th.accent);
-    let ink_lut = make_alpha_lut(th.accent, ink);
-    let soft_lut = make_alpha_lut(th.accent, lerp_rgb565(th.accent, ink, 170));
+    let pc = card_color(th);
+    let ink = lerp_rgb565(pc, th.text, 150);
+    let ink_lut = make_alpha_lut(pc, th.text);
+    let soft_lut = make_alpha_lut(pc, th.dim);
 
-    let end = fonts.small_bold.draw_str_split(fb, 22, 34, "SPEED", i32::MAX, &ink_lut, &ink_lut);
+    let end = fonts.small_bold.draw_str_split(fb, 22 + OXI, 34, "SPEED", i32::MAX, &ink_lut, &ink_lut);
     fonts.small.draw_str_lut(fb, end + 6, 34, "km/h", &soft_lut);
 
     // Rule, ticks and numbers under the bargraph
@@ -150,7 +133,7 @@ fn draw_static_panel(fb: &mut [u16], fonts: &DashFonts, th: &Theme, alarm: bool)
     }
 
     if !alarm {
-        fonts.small_bold.draw_str_lut(fb, 22, 452, "PEAK", &soft_lut);
+        fonts.small_bold.draw_str_lut(fb, 22 + OXI, 452, "PEAK", &soft_lut);
     }
 }
 
@@ -169,31 +152,32 @@ pub(crate) fn render_frame(
     }
     update_panel_bar(fb, fonts, th, st, full, f.smooth_rpm, f.shift_flash);
 
-    let ink = ink_for(th.accent);
-    let ink_lut = make_alpha_lut(th.accent, ink);
+    let pc = card_color(th);
+    let ink_lut = make_alpha_lut(pc, th.text);
     let mut buf = StackStr::<16>::new();
 
     if full || st.disp_speed != f.disp_speed {
-        fonts.bg.fill(fb, 16, 66, 452, 148);
+        fonts.bg.fill(fb, 16 + OX, 66, 452, 148);
         let _ = write!(&mut buf, "{}", f.disp_speed.min(999));
-        fonts.speed_xl.draw_str_centered_lut(fb, 238, 206, buf.as_str(), &ink_lut);
+        fonts.speed_xl.draw_str_centered_lut(fb, 238 + OXI, 206, buf.as_str(), &ink_lut);
         st.disp_speed = f.disp_speed;
     }
 
     let shift_changed = full || st.shift_active != f.shift_active;
     if shift_changed || st.disp_rpm != f.disp_rpm {
-        fonts.bg.fill(fb, 16, 226, 300, 28);
+        fonts.bg.fill(fb, 16 + OX, 226, 300, 28);
         buf.clear();
         let _ = write!(&mut buf, "{}", f.disp_rpm.min(19999));
-        let lut = if f.shift_active { make_alpha_lut(th.accent, th.warn) } else { ink_lut };
-        let end = fonts.label.draw_str_split(fb, 22, 250, buf.as_str(), i32::MAX, &lut, &lut);
+        let lut = if f.shift_active { make_alpha_lut(pc, th.warn) } else { ink_lut };
+        let end = fonts.label.draw_str_split(fb, 22 + OXI, 250, buf.as_str(), i32::MAX, &lut, &lut);
         fonts.small.draw_str_lut(fb, end + 6, 250, "rpm", &ink_lut);
         st.disp_rpm = f.disp_rpm;
     }
 
     if shift_changed || st.disp_gear != f.gear {
         fonts.bg.fill(fb, (PG_CX - 46) as usize, (PG_CY - 46) as usize, 93, 93);
-        draw_circle_ring(fb, PG_CX, PG_CY, PG_R, -2.0, rgb888_to_565(14, 14, 14));
+        draw_circle_ring(fb, PG_CX, PG_CY, PG_R, -2.0, th.accent);
+        draw_circle_ring(fb, PG_CX, PG_CY, PG_R - 4.0, -2.0, rgb888_to_565(14, 14, 14));
         let col = if f.shift_active || f.gear < 0 {
             th.warn
         } else if f.gear == 0 {
@@ -209,10 +193,10 @@ pub(crate) fn render_frame(
     }
 
     if !f.egt_alarm && (full || st.peak_speed != f.peak_speed) {
-        fonts.bg.fill(fb, 72, 416, 260, 60);
+        fonts.bg.fill(fb, 72 + OX, 416, 260, 60);
         buf.clear();
         let _ = write!(&mut buf, "{}", f.peak_speed.min(999));
-        let end = fonts.num.draw_str_split(fb, 76, 466, buf.as_str(), i32::MAX, &ink_lut, &ink_lut);
+        let end = fonts.num.draw_str_split(fb, 76 + OXI, 466, buf.as_str(), i32::MAX, &ink_lut, &ink_lut);
         fonts.label.draw_str_lut(fb, end + 8, 466, "km/h", &ink_lut);
         st.peak_speed = f.peak_speed;
     }
