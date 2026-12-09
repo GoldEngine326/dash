@@ -206,6 +206,11 @@ fn step_demo_simulator(state: &DashState, cfg: &DashConfig, now_us: u64) {
             "speed" => speed_kph,
             "gear" => demo_gear as f32,
             "egt" => egt_c,
+            // Per-cylinder EGT: same wave, each cylinder a little hotter / colder
+            id if crate::state::egt_channel_index(id).is_some() => {
+                let ch = crate::state::egt_channel_index(id).unwrap_or(0) as f32;
+                egt_c - 30.0 + ch * 9.0 + ((t * 0.9 + ch as f64).sin() as f32) * 6.0
+            }
             "coolant" => 89.0 + ((t * 0.05).sin() as f32) * 3.0,
             "iat" => 34.0 + load * 12.0,
             "map" => map_kpa,

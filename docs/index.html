@@ -1530,12 +1530,21 @@
       { id: "vbat", name: "Napięcie akumulatora (VBAT)", label: "VBAT", unit: "V", can_id: 0x204, ext: false, start_bit: 48, bit_len: 16, motorola: false, signed: false, factor: 0.001, offset: 0, decimals: 1, builtin: true },
       { id: "fuel_press", name: "Ciśnienie paliwa", label: "FUEL P", unit: "kPa", can_id: 0x207, ext: false, start_bit: 32, bit_len: 16, motorola: false, signed: false, factor: 0.0333, offset: 0, decimals: 0, builtin: true },
       { id: "fuel_level", name: "Poziom paliwa", label: "FUEL", unit: "%", can_id: 0x203, ext: false, start_bit: 56, bit_len: 8, motorola: false, signed: false, factor: 0.5, offset: 0, decimals: 0, builtin: true },
-      { id: "gear", name: "Bieg (Gear CAN / EMU)", label: "GEAR", unit: "", can_id: 0x201, ext: false, start_bit: 56, bit_len: 8, motorola: false, signed: true, factor: 1, offset: 0, decimals: 0, builtin: true }
+      { id: "gear", name: "Bieg (Gear CAN / EMU)", label: "GEAR", unit: "", can_id: 0x201, ext: false, start_bit: 56, bit_len: 8, motorola: false, signed: true, factor: 1, offset: 0, decimals: 0, builtin: true },
+      { id: "egt1", name: "EGT cylinder 1", label: "EGT1", unit: "C", can_id: 0x209, ext: false, start_bit: 0, bit_len: 8, motorola: false, signed: false, factor: 5, offset: 0, decimals: 0, builtin: true },
+      { id: "egt2", name: "EGT cylinder 2", label: "EGT2", unit: "C", can_id: 0x209, ext: false, start_bit: 8, bit_len: 8, motorola: false, signed: false, factor: 5, offset: 0, decimals: 0, builtin: true },
+      { id: "egt3", name: "EGT cylinder 3", label: "EGT3", unit: "C", can_id: 0x209, ext: false, start_bit: 16, bit_len: 8, motorola: false, signed: false, factor: 5, offset: 0, decimals: 0, builtin: true },
+      { id: "egt4", name: "EGT cylinder 4", label: "EGT4", unit: "C", can_id: 0x209, ext: false, start_bit: 24, bit_len: 8, motorola: false, signed: false, factor: 5, offset: 0, decimals: 0, builtin: true },
+      { id: "egt5", name: "EGT cylinder 5", label: "EGT5", unit: "C", can_id: 0x209, ext: false, start_bit: 32, bit_len: 8, motorola: false, signed: false, factor: 5, offset: 0, decimals: 0, builtin: true },
+      { id: "egt6", name: "EGT cylinder 6", label: "EGT6", unit: "C", can_id: 0x209, ext: false, start_bit: 40, bit_len: 8, motorola: false, signed: false, factor: 5, offset: 0, decimals: 0, builtin: true },
+      { id: "egt7", name: "EGT cylinder 7", label: "EGT7", unit: "C", can_id: 0x209, ext: false, start_bit: 48, bit_len: 8, motorola: false, signed: false, factor: 5, offset: 0, decimals: 0, builtin: true },
+      { id: "egt8", name: "EGT cylinder 8", label: "EGT8", unit: "C", can_id: 0x209, ext: false, start_bit: 56, bit_len: 8, motorola: false, signed: false, factor: 5, offset: 0, decimals: 0, builtin: true }
     ];
     const RUSEFI_OFFSETS = {
       rpm: 1, speed: 1, egt: 9, coolant: 3, iat: 3,
       oil_press: 4, oil_temp: 4, afr: 7, boost: 3, map: 3,
-      vbat: 4, fuel_press: 7, fuel_level: 3, gear: 1
+      vbat: 4, fuel_press: 7, fuel_level: 3, gear: 1,
+      egt1: 9, egt2: 9, egt3: 9, egt4: 9, egt5: 9, egt6: 9, egt7: 9, egt8: 9
     };
 
     const DESIGN_NAMES = ["Klasyczny", "Zegary Analogowe", "Cyfrowy HUD", "Wyścigowy GT"];

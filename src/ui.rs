@@ -598,7 +598,7 @@ impl ResolvedSlot {
 
 fn classify_slot_bar(id: &str, unit: &str) -> SlotBarKind {
     match id {
-        "egt" => SlotBarKind::Egt,
+        "egt" | "egt1" | "egt2" | "egt3" | "egt4" | "egt5" | "egt6" | "egt7" | "egt8" => SlotBarKind::Egt,
         "coolant" | "oil_temp" | "iat" => SlotBarKind::TempC,
         "oil_press" | "fuel_press" => SlotBarKind::PressKpa,
         "afr" => SlotBarKind::Afr,
@@ -638,10 +638,19 @@ fn resolve_slots(cfg: &DashConfig) -> [ResolvedSlot; 6] {
                 label,
                 unit,
                 decimals,
+                // Combined EGT follows the global EGT alarm; each cylinder tile turns red on its own
+                // when it passes the EGT alarm limit (unless it has its own upper threshold).
                 is_egt: param.id == "egt",
                 bar_kind: classify_slot_bar(&param.id, &param.unit),
                 warn_lo: scale_threshold(param.warn_lo, decimals),
-                warn_hi: scale_threshold(param.warn_hi, decimals),
+                warn_hi: scale_threshold(
+                    if crate::state::egt_channel_index(&param.id).is_some() {
+                        param.warn_hi.or(Some(cfg.egt_alarm_c as f32))
+                    } else {
+                        param.warn_hi
+                    },
+                    decimals,
+                ),
             }
         } else {
             let mut label = StackStr::<12>::new();

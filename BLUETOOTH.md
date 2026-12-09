@@ -116,6 +116,13 @@ Płytka ESP32-S3-Touch-LCD-7 fabrycznie umie tylko włączyć lub wyłączyć po
 Po przeróbce sprzętowej (przewód z pola podświetlenia do GPIO6) firmware dodatkowo ściemnia samo podświetlenie (PWM).
 Kod: `src/touch.rs` (dotyk GT911 przez I2C) i `draw_brightness_panel` w `src/ui.rs`.
 
+## 3c. 8 kanałów EGT
+
+W zakładce **Adresy CAN** są wbudowane parametry **EGT1–EGT8** (domyślnie ramka rusEFI `0x209`, bajty 0–7, ×5 °C).
+Każdy można przestawić na inny adres CAN (np. inny sterownik albo moduł EGT) i wybrać w dowolnym kafelku.
+Kafelek EGTn robi się czerwony, gdy ten cylinder przekroczy limit alarmu EGT (albo własny próg z zakładki Ostrzeżenia).
+Alarm EGT (baner) i „EGT” (max) liczą się z najgorętszego cylindra, który przyszedł po CAN w ostatnich 2,5 s.
+
 ## 4. Progi ostrzeżeń
 
 Zakładka **Ostrzeżenia** → tabela „Progi ostrzeżeń parametrów”. Dla każdego parametru wpisz `Min` i/lub `Max`

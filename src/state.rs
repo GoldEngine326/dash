@@ -2,6 +2,11 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::RwLock;
 
+#[inline]
+fn now_ms_state() -> u32 {
+    crate::can::now_ms()
+}
+
 /// Maximum number of configurable CAN parameters (builtin + custom).
 pub const MAX_PARAMS: usize = 32;
 
@@ -135,7 +140,46 @@ impl CanParamDef {
 }
 
 /// Returns the 13 default rusEFI Verbose CAN parameter mappings relative to `base_id` (default `0x200`).
+/// Number of individual EGT channels (cylinders) offered as builtin parameters `egt1`..`egt8`.
+pub const EGT_CHANNELS: usize = 8;
+
+/// Builtin per-cylinder EGT channel `n` (1-based). Default: rusEFI `Base + 9`, byte `n-1`, x5 °C.
+pub fn egt_channel_param(base_id: u16, n: usize) -> CanParamDef {
+    CanParamDef {
+        id: format!("egt{}", n),
+        name: format!("EGT cylinder {}", n),
+        label: format!("EGT{}", n),
+        unit: "C".into(),
+        can_id: (base_id as u32) + 9,
+        ext: false,
+        start_bit: ((n - 1) * 8) as u8,
+        bit_len: 8,
+        motorola: false,
+        signed: false,
+        factor: 5.0,
+        offset: 0.0,
+        decimals: 0,
+        builtin: true,
+        warn_lo: None,
+        warn_hi: None,
+    }
+}
+
+/// `Some(0..8)` for the per-cylinder ids `egt1`..`egt8`.
+pub fn egt_channel_index(id: &str) -> Option<usize> {
+    let n: usize = id.strip_prefix("egt")?.parse().ok()?;
+    (1..=EGT_CHANNELS).contains(&n).then(|| n - 1)
+}
+
 pub fn default_can_params_with_base(base_id: u16) -> Vec<CanParamDef> {
+    let mut v = default_can_params_core(base_id);
+    for n in 1..=EGT_CHANNELS {
+        v.push(egt_channel_param(base_id, n));
+    }
+    v
+}
+
+fn default_can_params_core(base_id: u16) -> Vec<CanParamDef> {
     let base = base_id as u32;
     vec![
         CanParamDef {
@@ -643,6 +687,16 @@ impl DashConfig {
                 warn_hi: None,
             });
         }
+        // Configs saved before the 8-channel EGT update get egt1..egt8 appended (while there is room)
+        for n in 1..=EGT_CHANNELS {
+            if self.params.len() >= MAX_PARAMS {
+                break;
+            }
+            let id = format!("egt{}", n);
+            if self.params.iter().all(|p| p.id != id) {
+                self.params.push(egt_channel_param(self.can_base_id, n));
+            }
+        }
         if self.params.len() > MAX_PARAMS {
             self.params.truncate(MAX_PARAMS);
         }
@@ -829,6 +883,12 @@ pub struct DashState {
     pub fuel_press_kpa: AtomicF32,
     pub fuel_level_pct: AtomicF32,
     pub param_values: [AtomicF32; MAX_PARAMS],
+    /// Per-cylinder EGT (°C) and the time it last arrived (ms, 0 = never).
+    pub egt_ch_c: [AtomicF32; EGT_CHANNELS],
+    pub egt_ch_ms: [AtomicU32; EGT_CHANNELS],
+    /// Last value of the combined `egt` parameter (max scan of the rusEFI EGT frame).
+    pub egt_combined_c: AtomicF32,
+    pub egt_combined_ms: AtomicU32,
 
     /// Resolved active gear (-1 = R, 0 = N, 1..=8 = forward gear)
     pub gear: AtomicI32,
@@ -889,6 +949,10 @@ impl DashState {
             fuel_press_kpa: AtomicF32::new(300.0),
             fuel_level_pct: AtomicF32::new(75.0),
             param_values,
+            egt_ch_c: core::array::from_fn(|_| AtomicF32::new(0.0)),
+            egt_ch_ms: core::array::from_fn(|_| AtomicU32::new(0)),
+            egt_combined_c: AtomicF32::new(320.0),
+            egt_combined_ms: AtomicU32::new(0),
             gear: AtomicI32::new(0),
             can_gear_raw: AtomicI32::new(0),
             last_can_gear_ms: AtomicU32::new(0),
@@ -921,7 +985,16 @@ impl DashState {
                 self.can_gear_raw.store(g, Ordering::Relaxed);
             }
             "egt" => {
-                self.update_egt_alarm(val);
+                self.egt_combined_c.store(val);
+                self.egt_combined_ms.store(now_ms_state().max(1), Ordering::Relaxed);
+                self.refresh_egt_max();
+            }
+            _ if id.starts_with("egt") => {
+                if let Some(ch) = egt_channel_index(id) {
+                    self.egt_ch_c[ch].store(val);
+                    self.egt_ch_ms[ch].store(now_ms_state().max(1), Ordering::Relaxed);
+                    self.refresh_egt_max();
+                }
             }
             "coolant" => self.coolant_c.store(val),
             "iat" => self.iat_c.store(val),
@@ -1070,6 +1143,24 @@ impl DashState {
         }
     }
 
+    /// Hottest EGT among the combined `egt` value and every per-cylinder channel heard in the
+    /// last 2.5 s; drives `egt_max_c` and the EGT alarm.
+    fn refresh_egt_max(&self) {
+        let now = now_ms_state();
+        let fresh = |ms: u32| ms != 0 && now.wrapping_sub(ms) <= 2500;
+        let mut max = if fresh(self.egt_combined_ms.load(Ordering::Relaxed)) {
+            self.egt_combined_c.load()
+        } else {
+            0.0
+        };
+        for ch in 0..EGT_CHANNELS {
+            if fresh(self.egt_ch_ms[ch].load(Ordering::Relaxed)) {
+                max = max.max(self.egt_ch_c[ch].load());
+            }
+        }
+        self.update_egt_alarm(max);
+    }
+
     /// Evaluates EGT alarm with hysteresis to prevent rapid flickering at threshold boundary.
     pub fn update_egt_alarm(&self, current_egt_c: f32) -> bool {
         self.egt_max_c.store(current_egt_c);
@@ -1099,7 +1190,14 @@ impl DashState {
             rpm: self.rpm.load(),
             speed_kph: self.speed_kph.load(),
             egt_max_c: self.egt_max_c.load(),
-            egt_channels_c: [self.egt_max_c.load() as u16; 8],
+            egt_channels_c: core::array::from_fn(|ch| {
+                let ms = self.egt_ch_ms[ch].load(Ordering::Relaxed);
+                if ms != 0 && now_ms_state().wrapping_sub(ms) <= 2500 {
+                    self.egt_ch_c[ch].load().clamp(0.0, 1500.0) as u16
+                } else {
+                    0
+                }
+            }),
             coolant_c: self.coolant_c.load(),
             iat_c: self.iat_c.load(),
             map_kpa,
