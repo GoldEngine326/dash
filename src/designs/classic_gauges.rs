@@ -11,7 +11,7 @@ use std::fmt::Write;
 use crate::board::{LCD_HEIGHT, LCD_WIDTH};
 use crate::state::rgb888_to_565;
 use crate::ui::{
-    draw_tapered_line_aa, fill_circle, fill_rect, fill_round_rect, lerp_rgb565, make_alpha_lut, tile, update_tiles,
+    draw_arc_ring, draw_tapered_line_aa, fill_circle, fill_rect, fill_round_rect, lerp_rgb565, make_alpha_lut, tile, update_tiles,
     DashFonts, FbState, Frame, StackStr, Theme, TileKind, TileRect,
 };
 
@@ -51,16 +51,77 @@ pub(crate) fn decorate_backdrop(buf: &mut [u16], fonts: &DashFonts, th: &Theme) 
     let rpm_max = fonts.rpm_cache.rpm_max.max(1000.0);
     let rpm_shift = fonts.rpm_cache.rpm_shift;
     // moulded instrument housing: lighter lip, dark recessed panel the dials are printed on
-    fill_round_rect(buf, 0, 26, LCD_WIDTH, 400, 26, lerp_rgb565(th.bg, th.text, 34));
-    fill_round_rect(buf, 4, 30, LCD_WIDTH - 8, 392, 23, lerp_rgb565(th.bg, 0x0000, 200));
-    fill_round_rect(buf, 6, 32, LCD_WIDTH - 12, 388, 22, panel(th));
+    let lip = lerp_rgb565(th.bg, th.text, 34);
+    let groove = lerp_rgb565(th.bg, 0x0000, 200);
+    ring_round_rect(buf, (0, 26, LCD_WIDTH as i32, 400, 26), (4, 30, LCD_WIDTH as i32 - 8, 392, 23), lip);
+    ring_round_rect(buf, (4, 30, LCD_WIDTH as i32 - 8, 392, 23), (6, 32, LCD_WIDTH as i32 - 12, 388, 22), groove);
+    darken_round_rect(buf, 6, 32, LCD_WIDTH as i32 - 12, 388, 22, 60);
     dial(buf, fonts, th, SPD_CX, SPD_MAX, 10.0, 20.0, 1.0, None, "");
     dial(buf, fonts, th, RPM_CX, rpm_max, 250.0, 1000.0, 1000.0, Some(rpm_shift), "x1000 1/min");
 }
 
-/// Matte black panel colour of the dials.
+/// Average panel colour (background colour darkened like the panel / dial faces); used for
+/// text anti-aliasing on the faces.
 fn panel(th: &Theme) -> u16 {
-    lerp_rgb565(th.bg, rgb888_to_565(14, 14, 13), 200)
+    lerp_rgb565(lerp_rgb565(th.bg, 0x0000, 60), 0x0000, 50)
+}
+
+/// Horizontal span `[x0, x1)` of a rounded rectangle `(x, y, w, h, r)` on row `py`.
+fn rr_span(rr: (i32, i32, i32, i32, i32), py: i32) -> Option<(i32, i32)> {
+    let (x, y, w, h, r) = rr;
+    if py < y || py >= y + h {
+        return None;
+    }
+    let dy = if py < y + r { y + r - py } else if py >= y + h - r { py - (y + h - r - 1) } else { 0 };
+    let inset = if dy > 0 { r - (((r * r - dy.min(r) * dy.min(r)) as f32).sqrt() as i32) } else { 0 };
+    Some(((x + inset).max(0), (x + w - inset).min(LCD_WIDTH as i32)))
+}
+
+/// Fills the area of rounded rect `outer` that is not inside `inner` (build time only).
+#[inline(never)]
+fn ring_round_rect(buf: &mut [u16], outer: (i32, i32, i32, i32, i32), inner: (i32, i32, i32, i32, i32), col: u16) {
+    for py in outer.1.max(0)..(outer.1 + outer.3).min(LCD_HEIGHT as i32) {
+        let Some((a0, a1)) = rr_span(outer, py) else { continue };
+        let row = py as usize * LCD_WIDTH;
+        for px in a0..a1 {
+            if let Some((b0, b1)) = rr_span(inner, py) {
+                if px >= b0 && px < b1 {
+                    continue;
+                }
+            }
+            buf[row + px as usize] = col;
+        }
+    }
+}
+
+/// Darkens what is already in `buf` inside a rounded rectangle (build time only).
+#[inline(never)]
+fn darken_round_rect(buf: &mut [u16], x: i32, y: i32, w: i32, h: i32, r: i32, amount: u8) {
+    for py in y.max(0)..(y + h).min(LCD_HEIGHT as i32) {
+        let Some((a0, a1)) = rr_span((x, y, w, h, r), py) else { continue };
+        let row = py as usize * LCD_WIDTH;
+        for px in a0..a1 {
+            let i = row + px as usize;
+            buf[i] = lerp_rgb565(buf[i], 0x0000, amount);
+        }
+    }
+}
+
+/// Darkens what is already in `buf` inside a disc (build time only).
+#[inline(never)]
+fn darken_disc(buf: &mut [u16], cx: i32, cy: i32, r: i32, amount: u8) {
+    for dy in -r..=r {
+        let py = cy + dy;
+        if !(0..LCD_HEIGHT as i32).contains(&py) {
+            continue;
+        }
+        let half = ((r * r - dy * dy) as f32).sqrt() as i32;
+        let row = py as usize * LCD_WIDTH;
+        for px in (cx - half).max(0)..=(cx + half).min(LCD_WIDTH as i32 - 1) {
+            let i = row + px as usize;
+            buf[i] = lerp_rgb565(buf[i], 0x0000, amount);
+        }
+    }
 }
 
 /// Faded cream of old printed scales and needles.
@@ -93,9 +154,9 @@ fn dial(
     caption: &str,
 ) {
     let face = panel(th);
-    // dials printed on the flat panel: just a thin outline circle
-    fill_circle(buf, cx, CY, R + 1, lerp_rgb565(face, cream(), 120));
-    fill_circle(buf, cx, CY, R - 1, face);
+    // dial faces: a little darker than the panel, thin cream outline
+    darken_disc(buf, cx, CY, R, 50);
+    draw_arc_ring(buf, cx, CY, R as f32 + 1.0, R as f32 - 0.5, 0.0, 360.0, lerp_rgb565(face, cream(), 120));
     let face_mid = face;
 
     let r_out = (R - 6) as f32;
