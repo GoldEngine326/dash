@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private BluetoothAdapter adapter;
     private BluetoothGatt gatt;
     private SharedPreferences prefs;
+    private Updater updater;
 
     // Pending JS promises
     private int connectCb = -1;
@@ -101,6 +102,8 @@ public class MainActivity extends Activity {
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
         ensurePermissions(null);
+        updater = new Updater(this, prefs);
+        updater.checkOnStart();
     }
 
     @Override
@@ -528,6 +531,20 @@ public class MainActivity extends Activity {
                             if (!gatt.writeCharacteristic(c)) finishOp(false, "Błąd zapisu");
                         }
                     });
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String appVersion() {
+            return Updater.currentVersion(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void checkUpdate() {
+            main.post(new Runnable() {
+                public void run() {
+                    updater.check(true);
                 }
             });
         }

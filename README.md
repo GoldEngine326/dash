@@ -4,6 +4,13 @@ Zoptymalizowana wersja dashboardu samochodowego w **Rust (`esp-idf`)** stworzona
 
 > **Agencie AI / developerze:** zanim cokolwiek dodasz lub zmienisz, przeczytaj sekcję [**Przewodnik dla agentów — dodawanie nowych funkcji**](#przewodnik-dla-agentów--dodawanie-nowych-funkcji). Jeśli pracujesz nad wyglądem ekranu, przeczytaj też [`src/designs/README.md`](src/designs/README.md).
 
+## Wydanie nowej wersji
+
+Wypchnięcie tagu `vX.Y` (np. `v1.2`) albo opublikowanie wydania na GitHubie uruchamia GitHub Actions
+(`.github/workflows/build-apk.yml`), które budują aplikację na Androida i firmware, a potem dołączają je do wydania
+jako `uDash-latest.apk` i `uDash-firmware_0x20000.bin`. Aplikacja sama sprawdza najnowsze wydanie i proponuje
+aktualizację. Szczegóły i wymagane sekrety: `BLUETOOTH.md`, sekcja 2a.
+
 ## Główne cechy architektury
 
 1. **Jeden ultra-płynny ekran bez migotania i tearingu (dedykowany Core 1):**
@@ -85,7 +92,7 @@ Tryb nieinteraktywny (dla agentów), wybór portu USB i rozwiązywanie problemó
 | [`src/ble.rs`](src/ble.rs) | NimBLE host + `ble_core0` (Core 0) | Bluetooth LE: usługa GATT, parowanie PIN, żądania JSON i telemetria. |
 | [`src/api.rs`](src/api.rs) | współdzielony | Logika zapisu konfiguracji, przebiegu i akcji loggera, wspólna dla Wi-Fi i BLE. |
 | [`docs/index.html`](docs/index.html) | przeglądarka (GitHub Pages) | Kopia `src/web_index.html` do hostowania aplikacji Bluetooth. |
-| [`android/`](android/) | telefon (APK) | Aplikacja Android: WebView z `src/web_index.html` + natywny most BLE (`android-ble.js`, `MainActivity.java`). Budowanie: `android/build.sh`. |
+| [`android/`](android/) | telefon (APK) | Aplikacja Android: WebView z `src/web_index.html` + natywny most BLE (`android-ble.js`, `MainActivity.java`), aktualizacje z GitHub Releases (`Updater.java`, `ApkProvider.java`). Budowanie: `android/build.sh`, wydania: `.github/workflows/build-apk.yml`. |
 | [`src/web_index.html`](src/web_index.html) | przeglądarka | Cały panel WWW (HTML+CSS+JS w jednym pliku, osadzony przez `include_str!`). |
 | [`src/ui.rs`](src/ui.rs) | `ui_core1` (Core 1, ~49 FPS) | Pętla renderowania, fonty, motyw, kafelki, wspólne prymitywy rysujące. |
 | [`src/designs/`](src/designs/README.md) | `ui_core1` | Układy ekranu (jeden plik = jeden design). |

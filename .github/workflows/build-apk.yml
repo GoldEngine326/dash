@@ -1,0 +1,134 @@
+name: Wydanie (APK + firmware)
+
+# Wypchnięcie tagu vX.Y (np. v1.2) albo opublikowanie wydania na GitHubie
+# buduje aplikację uDash.apk i firmware, a potem dołącza je do wydania.
+# Aplikacja na telefonie sama sprawdza najnowsze wydanie i proponuje aktualizację.
+on:
+  push:
+    tags:
+      - 'v*'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    name: Aplikacja Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Wersja z tagu
+        id: ver
+        run: |
+          TAG="${{ github.event.release.tag_name || github.ref_name }}"
+          V="${TAG#v}"; V="${V#V}"
+          if ! echo "$V" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$'; then V="0.0.${{ github.run_number }}"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Wersja: $V"
+
+      - name: Klucz podpisu z sekretów
+        env:
+          KS_B64: ${{ secrets.UDASH_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "::error::Brak sekretu UDASH_KEYSTORE_B64. Dodaj go w Settings > Secrets and variables > Actions (opis w BLUETOOTH.md)."
+            exit 1
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/udash-release.jks"
+
+      - name: Budowanie APK
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          KEYSTORE: ${{ runner.temp }}/udash-release.jks
+          KS_PASS: ${{ secrets.UDASH_KEYSTORE_PASS }}
+        run: |
+          ./android/build.sh
+          cp android/build/uDash.apk uDash-latest.apk
+          rm -f "$KEYSTORE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uDash-apk
+          path: uDash-latest.apk
+
+      - name: Dołączenie do wydania
+        if: startsWith(steps.ver.outputs.tag, 'v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          files: uDash-latest.apk
+          draft: false
+          prerelease: false
+          generate_release_notes: false
+
+  firmware:
+    name: Firmware ESP32-S3
+    runs-on: ubuntu-latest
+    env:
+      # Nadpisuje ścieżki z .cargo/config.toml, które są ustawione pod Windows
+      CARGO_BUILD_TARGET_DIR: /home/runner/t
+      ESP_IDF_TOOLS_INSTALL_DIR: global
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: esp-rs/xtensa-toolchain@v1.7
+        with:
+          default: true
+          buildtargets: esp32s3
+          ldproxy: true
+          version: '1.92.0.0'
+
+      - name: Narzędzia
+        run: |
+          sudo apt-get update && sudo apt-get install -y libudev-dev
+          curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+          cargo binstall -y espflash
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.espressif
+            ~/.cargo/registry
+            /home/runner/t
+          key: fw-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'sdkconfig.defaults') }}
+
+      - name: Kompilacja
+        run: |
+          # LIBCLANG_PATH ustawia akcja xtensa-toolchain (export espup)
+          echo "LIBCLANG_PATH=$LIBCLANG_PATH"
+          cargo build --release
+
+      - name: Obraz aplikacji (adres 0x20000)
+        run: |
+          espflash save-image --chip esp32s3 --partition-table partitions.csv \
+            /home/runner/t/xtensa-esp32s3-espidf/release/uadash-rs uDash-firmware_0x20000.bin
+          ls -la uDash-firmware_0x20000.bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uDash-firmware
+          path: uDash-firmware_0x20000.bin
+
+      - name: Dołączenie do wydania
+        if: startsWith(github.event.release.tag_name || github.ref_name, 'v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
+          files: uDash-firmware_0x20000.bin
+          draft: false
+          prerelease: false
+          generate_release_notes: false

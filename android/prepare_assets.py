@@ -16,6 +16,16 @@ R("</script>\n</body>", """</script>
       triggerBrowserDownload = function (filename, csvText) { window.AndroidBle.saveFile(filename, csvText); };
       const pwa = document.getElementById("pwa-install-btn");
       if (pwa) pwa.remove();
+      // App version + manual update check (updates come from GitHub Releases).
+      const rb = document.getElementById("restart-btn");
+      if (rb && window.AndroidBle.appVersion) {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = '<h2>Aplikacja</h2><p class="hint">Wersja aplikacji: <b>v' + window.AndroidBle.appVersion() +
+          '</b>. Aplikacja sama sprawdza nowe wydania na GitHubie przy uruchomieniu.</p>' +
+          '<button type="button" class="secondary" onclick="window.AndroidBle.checkUpdate()">⬇️ Sprawdź aktualizacje</button>';
+        rb.parentElement.after(card);
+      }
     }
   </script>
 </body>""")

@@ -46,8 +46,33 @@ Plik **`uDash.apk`** to zwykła aplikacja na Androida (6.0 i nowsze) z wbudowany
 3. Uruchom **uDash** i zezwól na Bluetooth (i lokalizację na starszych Androidach).
 4. Kliknij **Połącz z wyświetlaczem**, wybierz **uDash-S3** i wpisz PIN **123456**, gdy telefon o niego poprosi.
 
-Kod aplikacji jest w folderze `android/`. Nowe APK buduje `android/build.sh` (Linux, pakiety Ubuntu: `aapt apksigner zipalign dalvik-exchange android-sdk-platform-23`).
+Kod aplikacji jest w folderze `android/`. APK buduje `android/build.sh` (Android SDK albo pakiety Ubuntu: `aapt apksigner zipalign dalvik-exchange android-sdk-platform-23`).
 Aktualizacje muszą być podpisane tym samym kluczem (`udash-release.jks`), inaczej Android nie zainstaluje ich na starą wersję.
+
+## 2a. Wydania na GitHubie i aktualizacje aplikacji
+
+Działa tak samo jak w Tuning Sensor:
+
+- Wypchnięcie tagu `vX.Y` (np. `v1.2`) albo opublikowanie wydania na GitHubie uruchamia GitHub Actions
+  (`.github/workflows/build-apk.yml`). Akcja buduje **`uDash-latest.apk`** i firmware
+  **`uDash-firmware_0x20000.bin`** i dołącza oba pliki do wydania.
+- Numer wersji aplikacji bierze się z tagu (`v1.2` → wersja 1.2).
+- Aplikacja przy uruchomieniu (najwyżej co 6 godzin) sprawdza najnowsze wydanie i proponuje
+  „Aktualizuj”. Pobiera APK i otwiera instalator Androida. Ręcznie: zakładka **Pojazd** → **Sprawdź aktualizacje**.
+- Aplikacja widzi wydania tylko wtedy, gdy repozytorium jest **publiczne** (GitHub nie pokazuje
+  wydań prywatnych repozytoriów bez logowania).
+- `.github/workflows/build-check.yml` buduje APK przy każdej zmianie poza `main`, niczego nie publikuje.
+
+Jednorazowo trzeba dodać dwa sekrety w repozytorium (Settings → Secrets and variables → Actions → New repository secret).
+Klucz podpisu **nie** jest zapisany w repozytorium:
+
+| Nazwa | Wartość |
+|---|---|
+| `UDASH_KEYSTORE_B64` | zawartość pliku `udash-release.jks` zakodowana base64 (`base64 -w0 udash-release.jks`) |
+| `UDASH_KEYSTORE_PASS` | hasło klucza |
+
+Nowe wydanie: GitHub → Releases → *Draft a new release* → tag `v1.2` → opis zmian → *Publish*.
+Po kilku minutach pliki pojawią się w wydaniu, a opis zmian aplikacja pokaże w okienku aktualizacji.
 
 ## 2b. Alternatywa: aplikacja w przeglądarce (Android)
 

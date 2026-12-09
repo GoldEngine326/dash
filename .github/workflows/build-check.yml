@@ -1,0 +1,29 @@
+name: Sprawdzenie budowania
+
+# Buduje aplikację przy każdej zmianie poza gałęzią main i przy pull requestach.
+# Podpisuje kluczem tymczasowym i niczego nie publikuje.
+on:
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Aplikacja Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Budowanie APK (klucz tymczasowy)
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/tmp.jks" -alias udash -keyalg RSA -keysize 2048 -validity 1 \
+            -storepass tmp12345 -keypass tmp12345 -dname "CN=uDash CI"
+          KEYSTORE="$RUNNER_TEMP/tmp.jks" KS_PASS=tmp12345 VERSION=0.0.${{ github.run_number }} ./android/build.sh
