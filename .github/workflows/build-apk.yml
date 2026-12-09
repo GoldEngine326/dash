@@ -7,6 +7,8 @@ on:
   push:
     tags:
       - 'v*'
+    branches:
+      - ci-firmware
   release:
     types: [published]
   workflow_dispatch:
@@ -98,13 +100,28 @@ jobs:
           curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
           cargo binstall -y espflash
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - uses: actions/cache@v4
         with:
           path: |
             ~/.espressif
             ~/.cargo/registry
             /home/runner/t
-          key: fw-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'sdkconfig.defaults') }}
+          key: fw-${{ runner.os }}-py311-${{ hashFiles('Cargo.lock', 'sdkconfig.defaults') }}
+
+      - name: ESP-IDF v5.2.2 (narzędzia)
+        run: |
+          IDF=$HOME/.espressif/esp-idf/v5.2.2
+          if [ ! -d "$IDF/.git" ]; then
+            git clone --depth 1 --branch v5.2.2 --recursive --shallow-submodules -j8 \
+              https://github.com/espressif/esp-idf "$IDF"
+          fi
+          export IDF_PATH="$IDF"
+          python "$IDF/tools/idf_tools.py" install --targets esp32s3
+          python "$IDF/tools/idf_tools.py" install-python-env
 
       - name: Kompilacja
         run: |
