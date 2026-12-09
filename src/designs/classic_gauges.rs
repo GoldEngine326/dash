@@ -9,8 +9,9 @@
 use std::fmt::Write;
 
 use crate::board::{LCD_HEIGHT, LCD_WIDTH};
+use crate::state::rgb888_to_565;
 use crate::ui::{
-    draw_gear, draw_tapered_line_aa, fill_circle, gear_fg_color, lerp_rgb565, make_alpha_lut, tile, update_tiles,
+    draw_tapered_line_aa, fill_circle, fill_rect, fill_round_rect, lerp_rgb565, make_alpha_lut, tile, update_tiles,
     DashFonts, FbState, Frame, StackStr, Theme, TileKind, TileRect,
 };
 
@@ -28,15 +29,15 @@ const HUB_R: i32 = 15;
 
 /// Digital readout boxes in the bottom gap of each dial: (x, y, w, h).
 const SPD_BOX: (i32, i32, i32, i32) = (SPD_CX - 46, CY + 56, 92, 74);
-const GEAR_BOX: (i32, i32, i32, i32) = (RPM_CX - 44, CY + 40, 88, 106);
+const GEAR_BOX: (i32, i32, i32, i32) = (RPM_CX - 36, CY + 44, 72, 90);
 
 const TILES: [TileRect; 6] = [
-    tile(352, 14, 96, 62, TileKind::Mini),
-    tile(352, 82, 96, 62, TileKind::Mini),
-    tile(352, 150, 96, 62, TileKind::Mini),
-    tile(352, 218, 96, 62, TileKind::Mini),
-    tile(352, 286, 96, 62, TileKind::Mini),
-    tile(352, 354, 96, 62, TileKind::Mini),
+    tile(352, 36, 96, 60, TileKind::MiniRetro),
+    tile(352, 100, 96, 60, TileKind::MiniRetro),
+    tile(352, 164, 96, 60, TileKind::MiniRetro),
+    tile(352, 228, 96, 60, TileKind::MiniRetro),
+    tile(352, 292, 96, 60, TileKind::MiniRetro),
+    tile(352, 356, 96, 60, TileKind::MiniRetro),
 ];
 
 #[inline(never)]
@@ -49,8 +50,32 @@ fn deg_at(ratio: f32) -> f32 {
 pub(crate) fn decorate_backdrop(buf: &mut [u16], fonts: &DashFonts, th: &Theme) {
     let rpm_max = fonts.rpm_cache.rpm_max.max(1000.0);
     let rpm_shift = fonts.rpm_cache.rpm_shift;
+    // moulded instrument housing: lighter lip, dark recessed panel the dials are printed on
+    fill_round_rect(buf, 0, 26, LCD_WIDTH, 400, 26, lerp_rgb565(th.bg, th.text, 34));
+    fill_round_rect(buf, 4, 30, LCD_WIDTH - 8, 392, 23, lerp_rgb565(th.bg, 0x0000, 200));
+    fill_round_rect(buf, 6, 32, LCD_WIDTH - 12, 388, 22, panel(th));
     dial(buf, fonts, th, SPD_CX, SPD_MAX, 10.0, 20.0, 1.0, None, "");
     dial(buf, fonts, th, RPM_CX, rpm_max, 250.0, 1000.0, 1000.0, Some(rpm_shift), "x1000 1/min");
+}
+
+/// Matte black panel colour of the dials.
+fn panel(th: &Theme) -> u16 {
+    lerp_rgb565(th.bg, rgb888_to_565(14, 14, 13), 200)
+}
+
+/// Faded cream of old printed scales and needles.
+fn cream() -> u16 {
+    rgb888_to_565(236, 228, 204)
+}
+
+/// Orange of the striped red zone.
+fn amber() -> u16 {
+    rgb888_to_565(255, 118, 20)
+}
+
+/// Yellow-green LCD glass of the gear window.
+fn lcd_bg() -> u16 {
+    rgb888_to_565(196, 190, 150)
 }
 
 #[inline(never)]
@@ -67,12 +92,10 @@ fn dial(
     red_from: Option<f32>,
     caption: &str,
 ) {
-    let face = lerp_rgb565(th.bg, 0x0000, 110);
-    let bezel = lerp_rgb565(th.bg, th.text, 60);
-    // bezel ring + face (AA edge comes from the 1 px darker ring)
-    fill_circle(buf, cx, CY, R + 6, lerp_rgb565(th.bg, 0x0000, 60));
-    fill_circle(buf, cx, CY, R + 4, bezel);
-    fill_circle(buf, cx, CY, R, face);
+    let face = panel(th);
+    // dials printed on the flat panel: just a thin outline circle
+    fill_circle(buf, cx, CY, R + 1, lerp_rgb565(face, cream(), 120));
+    fill_circle(buf, cx, CY, R - 1, face);
     let face_mid = face;
 
     let r_out = (R - 6) as f32;
@@ -86,15 +109,15 @@ fn dial(
             let (s, c) = rad.sin_cos();
             draw_tapered_line_aa(
                 buf,
-                cx as f32 + (r_out - 24.0) * c,
-                CY as f32 + (r_out - 24.0) * s,
-                cx as f32 + (r_out - 14.0) * c,
-                CY as f32 + (r_out - 14.0) * s,
-                1.6,
-                1.6,
-                th.warn,
+                cx as f32 + (r_out - 30.0) * c,
+                CY as f32 + (r_out - 30.0) * s,
+                cx as f32 + (r_out + 1.0) * c,
+                CY as f32 + (r_out + 1.0) * s,
+                1.5,
+                1.5,
+                amber(),
             );
-            a += 0.5;
+            a += 3.0;
         }
     }
 
@@ -106,10 +129,10 @@ fn dial(
         let (s, c) = deg_at(v / max).to_radians().sin_cos();
         let major = k % per_label == 0;
         let mid = k % half == 0;
-        let len = if major { 22.0 } else if mid { 15.0 } else { 9.0 };
-        let w = if major { 2.6 } else if mid { 1.6 } else { 1.0 };
+        let len = if major { 24.0 } else if mid { 16.0 } else { 10.0 };
+        let w = if major { 3.2 } else if mid { 2.2 } else { 1.4 };
         let red = red_from.map(|rf| v >= rf).unwrap_or(false);
-        let col = th.text;
+        let col = if red && !major { amber() } else { cream() };
         draw_tapered_line_aa(
             buf,
             cx as f32 + (r_out - len) * c,
@@ -126,12 +149,27 @@ fn dial(
             let ly = CY + (lr * s).round() as i32 + 8;
             let mut t = StackStr::<8>::new();
             let _ = write!(&mut t, "{}", (v / label_div).round() as i32);
-            let lut = make_alpha_lut(face_mid, if red { th.warn } else { th.text });
+            let lut = make_alpha_lut(face_mid, if red { amber() } else { cream() });
             fonts.label.draw_str_centered_lut(buf, lx, ly, t.as_str(), &lut);
         }
     }
-    let dim = make_alpha_lut(face_mid, th.dim);
+    let dim = make_alpha_lut(face_mid, lerp_rgb565(face_mid, cream(), 190));
     fonts.small.draw_str_centered_lut(buf, cx, CY - 52, caption, &dim);
+    // gap windows: odometer-style drum frame (speed) and LCD glass (gear)
+    if red_from.is_none() {
+        let (x, y, w, h) = SPD_BOX;
+        let fr = lerp_rgb565(face, cream(), 60);
+        for k in 0..3 {
+            let bx = (x + 4 + k * 29) as usize;
+            fill_rect(buf, bx, (y + 6) as usize, 26, 40, fr);
+            fill_rect(buf, bx + 1, (y + 7) as usize, 24, 38, rgb888_to_565(8, 8, 8));
+        }
+        fonts.small.draw_str_centered_lut(buf, cx, y + 66, "km/h", &dim);
+    } else {
+        let (x, y, w, h) = GEAR_BOX;
+        fill_round_rect(buf, x as usize - 3, y as usize + 7, w as usize + 6, h as usize - 4, 7, lerp_rgb565(face, cream(), 70));
+        fill_round_rect(buf, x as usize, y as usize + 10, w as usize, h as usize - 10, 5, lcd_bg());
+    }
 }
 
 /// Needle bounding box (x, y, w, h) for an angle in degrees, clipped to the screen.
@@ -183,8 +221,8 @@ fn draw_needle(fb: &mut [u16], cx: i32, deg: f32, col: u16) {
 }
 
 fn draw_hub(fb: &mut [u16], th: &Theme, cx: i32) {
-    fill_circle(fb, cx, CY, HUB_R, lerp_rgb565(th.bg, th.text, 70));
-    fill_circle(fb, cx, CY, HUB_R - 3, lerp_rgb565(th.bg, 0x0000, 140));
+    fill_circle(fb, cx, CY, HUB_R, rgb888_to_565(40, 40, 38));
+    fill_circle(fb, cx, CY, HUB_R - 2, rgb888_to_565(10, 10, 10));
 }
 
 /// Quantised needle angle for change detection (0.25° steps).
@@ -227,35 +265,47 @@ pub(crate) fn render_frame(
         gear_dirty |= overlaps(b, GEAR_BOX);
     }
 
-    // 2. digital readouts in the dial gaps
-    let face = lerp_rgb565(th.bg, 0x0000, 110);
+    // 2. digital readouts in the dial gaps (windows are part of the backdrop)
     if spd_dirty || st.disp_speed != f.disp_speed {
-        let (x, y, w, h) = SPD_BOX;
-        fonts.bg.fill(fb, x as usize, y as usize, w as usize, h as usize);
-        let mut buf = StackStr::<16>::new();
-        let _ = write!(&mut buf, "{}", f.disp_speed.min(999));
-        let bgc = fb[(y as usize + 20) * LCD_WIDTH + x as usize];
-        fonts.num.draw_str_centered_lut(fb, SPD_CX, y + 44, buf.as_str(), &make_alpha_lut(bgc, th.text));
-        fonts.small.draw_str_centered_lut(fb, SPD_CX, y + 66, "km/h", &make_alpha_lut(bgc, th.dim));
+        let (x, y, _, _) = SPD_BOX;
+        let v = f.disp_speed.min(999);
+        let digits = [v / 100, v / 10 % 10, v % 10];
+        let lut = make_alpha_lut(rgb888_to_565(8, 8, 8), cream());
+        for (k, d) in digits.iter().enumerate() {
+            let bx = (x + 5 + k as i32 * 29) as usize;
+            fill_rect(fb, bx, (y + 7) as usize, 24, 38, rgb888_to_565(8, 8, 8));
+            if k == 2 || v >= [100, 10, 0][k] {
+                let mut t = StackStr::<4>::new();
+                let _ = write!(&mut t, "{}", d);
+                fonts.num_md.draw_str_centered_lut(fb, bx as i32 + 12, y + 37, t.as_str(), &lut);
+            }
+        }
         st.disp_speed = f.disp_speed;
         spd_dirty = true;
     }
     if gear_dirty {
         let (x, y, w, h) = GEAR_BOX;
-        fonts.bg.fill(fb, x as usize, y as usize, w as usize, h as usize);
-        draw_gear(fb, &fonts.gear_md, RPM_CX, y + 98, f.gear, gear_fg_color(f.gear, f.cfg, f.shift_active), face, 18);
+        fill_rect(fb, x as usize + 4, y as usize + 14, w as usize - 8, h as usize - 18, lcd_bg());
+        let ink = if f.shift_active { th.warn } else { rgb888_to_565(34, 34, 28) };
+        let mut t = StackStr::<4>::new();
+        match f.gear {
+            0 => { let _ = write!(&mut t, "N"); }
+            g if g < 0 => { let _ = write!(&mut t, "R"); }
+            g => { let _ = write!(&mut t, "{}", g); }
+        }
+        fonts.speed_md.draw_str_centered_lut(fb, RPM_CX, y + h - 12, t.as_str(), &make_alpha_lut(lcd_bg(), ink));
         st.disp_gear = f.gear;
     }
 
     // 3. new needles + hubs
     if spd_move || spd_dirty {
-        draw_needle(fb, SPD_CX, deg_of(spd_q), th.accent);
+        draw_needle(fb, SPD_CX, deg_of(spd_q), cream());
         draw_hub(fb, th, SPD_CX);
         st.arc_spd = spd_q;
     }
     if rpm_move || gear_dirty {
         let ratio = f.smooth_rpm / rpm_max;
-        let col = if f.shift_flash { th.flash } else if th.rpm_grad { th.rpm_col(ratio) } else { th.accent };
+        let col = if f.shift_flash { th.flash } else if th.rpm_grad { th.rpm_col(ratio) } else { cream() };
         draw_needle(fb, RPM_CX, deg_of(rpm_q), col);
         draw_hub(fb, th, RPM_CX);
         st.arc_rpm = rpm_q;

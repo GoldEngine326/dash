@@ -2112,6 +2112,8 @@ pub(crate) enum TileKind {
     AduValue,
     /// Compact card for narrow columns: caption + unit on top, value right-aligned below.
     Mini,
+    /// `Mini` styled as a recessed black window with a thin grey frame (retro gauges).
+    MiniRetro,
 }
 
 #[derive(Clone, Copy)]
@@ -2158,7 +2160,8 @@ pub(crate) fn update_tiles(
                 TileKind::Column => draw_column_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
                 TileKind::AduLinear => draw_linear_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
                 TileKind::AduValue => draw_value_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
-                TileKind::Mini => draw_mini_tile(fb, fonts, th, r, slot, val, alarm, redraw_all),
+                TileKind::Mini => draw_mini_tile(fb, fonts, th, r, slot, val, alarm, redraw_all, false),
+                TileKind::MiniRetro => draw_mini_tile(fb, fonts, th, r, slot, val, alarm, redraw_all, true),
                 TileKind::List => draw_list_row(fb, fonts, th, r, slot, val, alarm, redraw_all),
             }
             if !redraw_all {
@@ -2226,12 +2229,18 @@ fn draw_mini_tile(
     scaled_val: i32,
     alarm: bool,
     full: bool,
+    retro: bool,
 ) {
-    let base = card_color(th);
+    let base = if retro { lerp_rgb565(th.bg, 0x0000, 170) } else { card_color(th) };
     let card = if alarm { lerp_rgb565(base, th.warn, 90) } else { base };
     if full {
         fonts.bg.fill(fb, r.x, r.y, r.w, r.h);
-        fill_round_rect(fb, r.x, r.y, r.w, r.h, 8, card);
+        if retro {
+            fill_round_rect(fb, r.x, r.y, r.w, r.h, 4, lerp_rgb565(th.bg, th.text, 70));
+            fill_round_rect(fb, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 3, card);
+        } else {
+            fill_round_rect(fb, r.x, r.y, r.w, r.h, 8, card);
+        }
         let cap_lut = make_alpha_lut(card, if alarm { dim_white() } else { lerp_rgb565(card, th.text, 190) });
         let unit_lut = make_alpha_lut(card, if alarm { dim_white() } else { th.dim });
         fonts.small_bold.draw_str_lut(fb, (r.x + 8) as i32, (r.y + 19) as i32, slot.label.as_str(), &cap_lut);
