@@ -1,0 +1,39 @@
+# Rust build output
+/target/
+**/*.rs.bk
+*.pdb
+
+# ESP-IDF / embuild artifacts
+/.embuild/
+/build/
+sdkconfig
+sdkconfig.old
+*.bin
+*.elf
+*.map
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editors / IDE
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs / env
+*.log
+.env
+
+# Android build output and signing key
+/android/build/
+/android/assets/
+*.jks

@@ -1,0 +1,19 @@
+[build]
+target = "xtensa-esp32s3-espidf"
+# Short target-dir on Windows is required by esp-idf-sys (< 10 chars base path) to avoid MAX_PATH (260 chars) overflow during CMake/Ninja ESP-IDF build
+target-dir = "C:/t"
+
+[target.xtensa-esp32s3-espidf]
+linker = "ldproxy"
+runner = "espflash flash --monitor"
+rustflags = ["--cfg", "espidf_time64", "-C", "llvm-args=-vectorize-slp=false"]
+
+[unstable]
+build-std = ["std", "panic_abort"]
+
+[env]
+MCU = "esp32s3"
+ESP_IDF_VERSION = "v5.2.2"
+ESP_IDF_TOOLS_INSTALL_DIR = "custom:C:/e"
+ESP_IDF_SDKCONFIG_DEFAULTS = { value = "sdkconfig.defaults", relative = true }
+LIBCLANG_PATH = "C:/Users/ZlyKo/.rustup/toolchains/esp/xtensa-esp32-elf-clang/esp-clang/bin/libclang.dll"

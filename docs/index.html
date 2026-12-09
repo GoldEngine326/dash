@@ -1,0 +1,3269 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>uDash-RS • Panel Sterowania</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="description" content="uDash-RS: konfiguracja wyświetlacza przez Bluetooth LE lub Wi-Fi" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <meta name="theme-color" content="#00d4ff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="uDash-RS" />
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --card: #151b26;
+      --card-2: #0f141d;
+      --border: #253045;
+      --accent: #00d4ff;
+      --danger: #ff2a2a;
+      --warn: #f59e0b;
+      --ok: #10b981;
+      --text: #f0f4ff;
+      --muted: #8b9bb4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { background: var(--bg); color: var(--text); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 12px 12px calc(88px + env(safe-area-inset-bottom));
+      max-width: 680px;
+      margin: 0 auto;
+      line-height: 1.35;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      flex-shrink: 0;
+    }
+    h1 {
+      font-size: 1.08rem;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hdr-badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .badge {
+      font-size: 0.7rem;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: #1e293b;
+      color: var(--muted);
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+    }
+    .badge.online { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .badge.demo { background: rgba(0, 212, 255, 0.16); color: var(--accent); }
+    .badge.warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+
+    #egt-alarm-banner {
+      display: none;
+      background: var(--danger);
+      color: #fff;
+      padding: 13px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      text-align: center;
+      font-weight: 800;
+      font-size: 1rem;
+      animation: pulse 0.5s infinite alternate;
+      box-shadow: 0 0 22px rgba(255, 42, 42, 0.7);
+    }
+    @keyframes pulse {
+      from { transform: scale(1); opacity: 1; }
+      to { transform: scale(1.015); opacity: 0.86; }
+    }
+
+    /* Cards & Typography */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .card-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .card h2 {
+      font-size: 0.84rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 10px;
+    }
+    .card-hdr h2 { margin-bottom: 0; }
+    .hint {
+      font-size: 0.76rem;
+      color: var(--muted);
+      line-height: 1.4;
+      margin-bottom: 10px;
+    }
+
+    /* Live Telemetry Strip */
+    .rpm-bar-wrap {
+      background: #090d14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      height: 14px;
+      margin-bottom: 10px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7);
+    }
+    .rpm-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #0077b6 0%, var(--accent) 72%, #ffa500 88%, var(--danger) 100%);
+      transition: width 80ms linear;
+      box-shadow: 0 0 10px var(--accent);
+      position: relative;
+    }
+    .rpm-bar-fill::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      top: 0;
+      width: 3px;
+      height: 100%;
+      background: #ffffff;
+    }
+    .live-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+      text-align: center;
+    }
+    .live-box.gear-box .val {
+      color: var(--accent);
+    }
+    .gear-ratios-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .tire-calc-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: end;
+      margin-top: 8px;
+    }
+    .live-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px 4px;
+      min-width: 0;
+    }
+    .live-box .lbl {
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 0.5px;
+      font-weight: 700;
+    }
+    .live-box .val {
+      font-family: "Orbitron", "Rajdhani", "Bahnschrift", "Segoe UI", sans-serif;
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(0.95rem, 3.8vw, 1.25rem);
+      font-weight: 800;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 6-tile Live Mini Preview (Left 0..2, Right 3..5 matching 7" LCD) */
+    .mini-tiles {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(3, auto);
+      grid-auto-flow: column;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed rgba(37, 48, 69, 0.8);
+    }
+    .mini-tile {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: #0c1119;
+      border: 1px solid #1e283a;
+      border-left: 3px solid var(--accent);
+      border-radius: 7px;
+      padding: 5px 8px;
+      min-width: 0;
+    }
+    .mini-tile.right-side {
+      border-left: 1px solid #1e283a;
+      border-right: 3px solid var(--accent);
+    }
+    .mini-lbl {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mini-val {
+      font-variant-numeric: tabular-nums;
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .mini-unit {
+      font-size: 0.65rem;
+      color: var(--muted);
+      font-weight: 600;
+      margin-left: 2px;
+    }
+
+    /* Sticky 4-Tab Navigation */
+    .tabs-bar {
+      position: sticky;
+      top: 6px;
+      z-index: 40;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 5px;
+      background: rgba(11, 14, 20, 0.92);
+      backdrop-filter: blur(8px);
+      padding: 5px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      min-height: 40px;
+      padding: 7px 4px;
+      font-size: 0.77rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      width: 100%;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+      touch-action: manipulation;
+    }
+    .rec-dot {
+      display: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+      box-shadow: 0 0 8px var(--danger);
+      animation: pulse 0.55s infinite alternate;
+    }
+    .rec-dot.on { display: inline-block; }
+    .tab-btn.active {
+      background: rgba(0, 212, 255, 0.15);
+      color: var(--accent);
+      border-color: rgba(0, 212, 255, 0.45);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Form Controls */
+    input[type="number"], input[type="text"], select {
+      background: #0b0e14;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 0.9rem;
+      width: 100%;
+      min-width: 0;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    button {
+      background: var(--accent);
+      color: #05080f;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      width: 100%;
+      touch-action: manipulation;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    button:active { opacity: 0.8; transform: scale(0.99); }
+    button.secondary {
+      background: #232e42;
+      color: var(--text);
+      border: 1px solid #32405a;
+    }
+    button.danger {
+      background: rgba(255, 42, 42, 0.16);
+      color: #ff6b6b;
+      border: 1px solid rgba(255, 42, 42, 0.45);
+    }
+    button.compact {
+      width: auto;
+      padding: 7px 12px;
+      font-size: 0.8rem;
+      border-radius: 8px;
+    }
+
+    /* Field Layouts */
+    .form-2col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+    .field label, .field > span {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .switch-tile {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      min-height: 44px;
+    }
+    .switch-tile span {
+      font-size: 0.82rem;
+      color: var(--text);
+      font-weight: 600;
+    }
+    .switch-tile input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    /* 6-Slot Screen Mapper (Left Column vs Right Column) */
+    .slots-columns {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .slot-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .slot-col-title {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      font-weight: 700;
+      padding-left: 2px;
+    }
+    .slot-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px;
+      min-width: 0;
+    }
+    .slot-item label {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .slot-item select {
+      padding: 7px 8px;
+      font-size: 0.84rem;
+    }
+
+    /* Display Design Selector */
+    .design-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .design-card {
+      background: var(--card-2);
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      padding: 8px;
+      text-align: left;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      width: 100%;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    .design-card.active {
+      border-color: var(--accent);
+      background: rgba(0, 212, 255, 0.12);
+      box-shadow: 0 0 14px rgba(0, 212, 255, 0.25);
+    }
+    .design-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 6px;
+      background: #070a10;
+      border: 1px solid #1d2637;
+    }
+    .design-card.active .design-svg {
+      border-color: rgba(0, 212, 255, 0.55);
+    }
+    .design-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .design-title {
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .design-badge {
+      font-size: 0.62rem;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(0, 212, 255, 0.2);
+      color: var(--accent);
+      display: none;
+    }
+    .design-card.active .design-badge {
+      display: inline-block;
+    }
+    .design-desc {
+      font-size: 0.69rem;
+      color: var(--muted);
+      line-height: 1.3;
+      font-weight: 500;
+    }
+    .design-pills {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .design-pill {
+      background: var(--card-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-align: center;
+    }
+    .design-pill.active {
+      background: rgba(0, 212, 255, 0.15);
+      color: var(--accent);
+      border-color: rgba(0, 212, 255, 0.55);
+    }
+
+    /* Colors & Brightness */
+    .color-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .color-tile {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      min-width: 0;
+    }
+    .color-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .color-meta span {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .color-meta small {
+      font-size: 0.7rem;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      text-transform: uppercase;
+    }
+    input[type="color"] {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      width: 44px;
+      height: 36px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .range-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .range-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .range-hdr span:last-child {
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      height: 6px;
+    }
+    .btn-pair {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    /* Advanced CAN Section */
+    .adv-toolbar {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .chip-group {
+      display: flex;
+      gap: 4px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+    }
+    .chip {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      width: auto;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: rgba(0, 212, 255, 0.18);
+      color: var(--accent);
+    }
+    .search-input {
+      flex: 1;
+      min-width: 130px;
+      padding: 7px 10px !important;
+      font-size: 0.82rem !important;
+    }
+    .base-tools {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .base-tools summary {
+      padding: 9px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .base-tools summary::-webkit-details-marker { display: none; }
+    .base-tools-body {
+      padding: 0 12px 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+    .base-tools-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: end;
+      margin-bottom: 8px;
+    }
+
+    /* Compact Mobile-Friendly CAN Parameter Cards */
+    .param-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      margin-bottom: 8px;
+      overflow: hidden;
+    }
+    .param-card.invalid {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 1px rgba(255, 42, 42, 0.4);
+    }
+    .param-card summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 9px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      user-select: none;
+    }
+    .param-card summary::-webkit-details-marker { display: none; }
+    .param-sum-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .param-title-line {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .param-name {
+      font-weight: 700;
+      font-size: 0.85rem;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 190px;
+    }
+    .tag {
+      font-size: 0.65rem;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: #1e293b;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .tag.custom {
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+    }
+    .param-meta {
+      font-size: 0.71rem;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .param-sum-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .param-live {
+      font-variant-numeric: tabular-nums;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #34d399;
+      background: rgba(16, 185, 129, 0.12);
+      padding: 3px 7px;
+      border-radius: 6px;
+      min-width: 54px;
+      text-align: right;
+    }
+    .param-live.unsaved {
+      color: var(--warn);
+      background: rgba(245, 158, 11, 0.14);
+    }
+    .chev {
+      color: var(--muted);
+      font-size: 0.7rem;
+      transition: transform 0.15s;
+    }
+    .param-card[open] .chev { transform: rotate(180deg); }
+    .param-body {
+      padding: 10px 11px 11px;
+      border-top: 1px solid var(--border);
+      background: #0b0f17;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pg-head {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 0.75fr;
+      gap: 7px;
+    }
+    .pg-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .pg-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .pf {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .pf span {
+      font-size: 0.68rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pf input, .pf select {
+      padding: 7px 7px;
+      font-size: 0.84rem;
+    }
+    .pg-flags {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 2px;
+    }
+    .pf-chk {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .pf-chk input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--accent);
+    }
+
+    /* Sticky Bottom Save Bar */
+    .save-bar {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 680px;
+      background: rgba(15, 20, 29, 0.94);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 60;
+      box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.55);
+    }
+    .save-status {
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .save-status.dirty {
+      color: #fbbf24;
+    }
+    .save-bar button {
+      flex: 1;
+      padding: 11px 14px;
+    }
+    .save-bar button.dirty-btn {
+      box-shadow: 0 0 16px rgba(0, 212, 255, 0.45);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: calc(74px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      background: #10b981;
+      color: #04130d;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.84rem;
+      display: none;
+      z-index: 999;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.err {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    /* Logs Tab Styles */
+    .mem-bar-wrap {
+      background: #090d14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      height: 10px;
+      overflow: hidden;
+      margin: 8px 0 6px;
+    }
+    .mem-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--ok), var(--accent), var(--warn));
+      transition: width 0.25s ease;
+    }
+    .mem-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .log-btn-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+      margin-top: 8px;
+    }
+    .log-btn-grid button {
+      padding: 9px 6px;
+      font-size: 0.78rem;
+    }
+    .log-file-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .log-file-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .log-file-name {
+      font-weight: 800;
+      font-size: 0.86rem;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .log-file-meta {
+      font-size: 0.74rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .log-file-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .dl-btn {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent);
+      color: #05080f;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-weight: 700;
+      font-size: 0.82rem;
+      text-decoration: none;
+    }
+
+    @media (max-width: 400px) {
+      .pg-head {
+        grid-template-columns: 1.2fr 0.8fr;
+      }
+      .pg-head .pf-name {
+        grid-column: 1 / -1;
+      }
+      .slots-columns {
+        grid-template-columns: 1fr;
+      }
+      .color-grid {
+        grid-template-columns: 1fr;
+      }
+      .save-status {
+        display: none;
+      }
+    }
+    /* Bluetooth connection + warning thresholds */
+    .ble-bar { display: none; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .ble-bar.show { display: flex; }
+    .ble-bar button { flex: 1; }
+    .ble-help { font-size: 0.8rem; color: var(--muted); margin: 0 0 10px; line-height: 1.45; }
+    .warn-table { width: 100%; border-collapse: collapse; }
+    .warn-table th { font-size: 0.72rem; color: var(--muted); font-weight: 600; text-align: left; padding: 4px 4px 6px; }
+    .warn-table td { padding: 5px 4px; border-top: 1px solid rgba(139, 155, 180, 0.15); vertical-align: middle; }
+    .warn-table td.wn { font-size: 0.86rem; font-weight: 600; }
+    .warn-table td.wn small { display: block; color: var(--muted); font-weight: 500; font-size: 0.72rem; }
+    .warn-table input { width: 100%; min-width: 64px; max-width: 110px; text-align: right; }
+    .warn-table input.on { border-color: var(--warn); }
+    .warn-table .live { font-family: monospace; font-size: 0.8rem; color: var(--accent); white-space: nowrap; text-align: right; }
+    .warn-table tr.alarm .live { color: var(--danger, #ff2a2a); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <h1>uDash-RS 7"</h1>
+    </div>
+    <div class="hdr-badges">
+      <span id="bus-status" class="badge">DEMO</span>
+      <span id="ws-status" class="badge">Łączenie...</span>
+    </div>
+  </header>
+
+  <div class="ble-bar" id="ble-bar">
+    <button type="button" id="ble-connect-btn" onclick="bleConnectClick()">🔗 Połącz z wyświetlaczem (Bluetooth)</button>
+  </div>
+  <p class="ble-help" id="ble-help" style="display:none">
+    Włącz Bluetooth w telefonie, kliknij <b>Połącz</b> i wybierz <b>uDash-S3</b>. Przy pierwszym połączeniu Android poprosi o PIN
+    (domyślnie <b>123456</b>, zmienisz go w zakładce Pojazd). Aplikacja działa w Chrome na Androidzie.
+  </p>
+
+  <button id="pwa-install-btn" class="secondary" style="display:none;margin-bottom:10px;" type="button" onclick="installPwa()">📲 Zainstaluj aplikację uDash-RS (PWA)</button>
+
+  <div id="egt-alarm-banner">
+    ⚠️ ALARM EGT: <span id="alarm-egt-val">0</span> °C! PRZEKROCZONO LIMIT!
+  </div>
+
+  <!-- Compact Live Telemetry Preview -->
+  <div class="card">
+    <div class="rpm-bar-wrap"><div class="rpm-bar-fill" id="t-rpm-bar"></div></div>
+    <div class="live-grid">
+      <div class="live-box"><div class="lbl">RPM</div><div class="val" id="t-rpm">0</div></div>
+      <div class="live-box"><div class="lbl">KM/H</div><div class="val" id="t-spd">0</div></div>
+      <div class="live-box gear-box"><div class="lbl">BIEG</div><div class="val" id="t-gear">N</div></div>
+      <div class="live-box"><div class="lbl">EGT °C</div><div class="val" id="t-egt">0</div></div>
+      <div class="live-box"><div class="lbl">ODO KM</div><div class="val" id="t-odo">0.0</div></div>
+    </div>
+    <div class="mini-tiles" id="live-tiles-grid"></div>
+  </div>
+
+  <!-- 4-Tab Navigation -->
+  <nav class="tabs-bar" aria-label="Sekcje konfiguracji">
+    <button type="button" class="tab-btn active" id="tab-btn-screen" onclick="switchTab('screen')">🖥️ Wygląd</button>
+    <button type="button" class="tab-btn" id="tab-btn-can" onclick="switchTab('can')">⚙️ Adresy CAN</button>
+    <button type="button" class="tab-btn" id="tab-btn-warn" onclick="switchTab('warn')">⚠️ Ostrzeżenia</button>
+    <button type="button" class="tab-btn" id="tab-btn-logs" onclick="switchTab('logs')"><span class="rec-dot" id="log-tab-dot"></span>📼 Logi</button>
+    <button type="button" class="tab-btn" id="tab-btn-style" onclick="switchTab('style')">🚗 Pojazd</button>
+  </nav>
+
+  <!-- TAB 1: Screen & Alarms -->
+  <section id="panel-screen" class="tab-panel active">
+    <div class="card">
+      <div class="card-hdr">
+        <h2>Design Wyświetlacza (4 motywy układu)</h2>
+        <span class="badge demo" id="design-active-badge">Klasyczny</span>
+      </div>
+      <p class="hint">
+        Wybierz układ zegarów na ekranie 7". Wszystkie 6 wybranych parametrów oraz ODO/Alarm EGT pozostają stale widoczne.
+      </p>
+      <div class="design-grid">
+        <button type="button" class="design-card active" data-design="0" onclick="selectDesign(0)">
+          <svg class="design-svg" viewBox="0 0 120 72" aria-hidden="true">
+            <rect x="4" y="4" width="112" height="8" rx="2" fill="#182235"/>
+            <rect x="4" y="4" width="76" height="8" rx="2" fill="#00d4ff"/>
+            <rect x="4" y="16" width="30" height="14" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="4" y="32" width="30" height="14" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="4" y="48" width="30" height="14" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="38" y="16" width="44" height="46" rx="3" fill="#182030" stroke="#00d4ff" stroke-width="1"/>
+            <text x="60" y="39" text-anchor="middle" fill="#f0f4ff" font-size="13" font-weight="800" font-family="sans-serif">128</text>
+            <text x="60" y="55" text-anchor="middle" fill="#00d4ff" font-size="7" font-weight="700" font-family="sans-serif">4800</text>
+            <rect x="86" y="16" width="30" height="14" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="86" y="32" width="30" height="14" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="86" y="48" width="30" height="14" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="4" y="65" width="112" height="4" rx="1" fill="#1e293b"/>
+          </svg>
+          <div class="design-hdr"><span class="design-title">Klasyczny</span><span class="design-badge">AKTYWNY</span></div>
+          <span class="design-desc">Wstęga RPM + centrum KM/H + 2×3 kafelki</span>
+        </button>
+
+        <button type="button" class="design-card" data-design="1" onclick="selectDesign(1)">
+          <svg class="design-svg" viewBox="0 0 120 72" aria-hidden="true">
+            <circle cx="25" cy="27" r="21" fill="#151b26" stroke="#00d4ff" stroke-width="1.3"/>
+            <path d="M 10 38 A 18 18 0 1 1 40 38" fill="none" stroke="#2a3952" stroke-width="2"/>
+            <path d="M 35 15 A 18 18 0 0 1 40 38" fill="none" stroke="#ff2a2a" stroke-width="2"/>
+            <line x1="25" y1="27" x2="36" y2="16" stroke="#ff2a2a" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="25" cy="27" r="2.5" fill="#f0f4ff"/>
+            <rect x="14" y="37" width="22" height="7" rx="1.5" fill="#0b0f17"/>
+            <rect x="49" y="7" width="22" height="18" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="49" y="28" width="22" height="18" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <circle cx="95" cy="27" r="21" fill="#151b26" stroke="#00d4ff" stroke-width="1.3"/>
+            <path d="M 80 38 A 18 18 0 1 1 110 38" fill="none" stroke="#2a3952" stroke-width="2"/>
+            <line x1="95" y1="27" x2="86" y2="15" stroke="#00d4ff" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="95" cy="27" r="2.5" fill="#f0f4ff"/>
+            <rect x="84" y="37" width="22" height="7" rx="1.5" fill="#0b0f17"/>
+            <rect x="4" y="50" width="26" height="12" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="32.5" y="50" width="26" height="12" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="61.5" y="50" width="26" height="12" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="90" y="50" width="26" height="12" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="4" y="65" width="112" height="4" rx="1" fill="#1e293b"/>
+          </svg>
+          <div class="design-hdr"><span class="design-title">Zegary Analogowe</span><span class="design-badge">AKTYWNY</span></div>
+          <span class="design-desc">2 okrągłe zegary ze wskazówkami + 2 środek + 4 dół</span>
+        </button>
+
+        <button type="button" class="design-card" data-design="2" onclick="selectDesign(2)">
+          <svg class="design-svg" viewBox="0 0 120 72" aria-hidden="true">
+            <g fill="#00d4ff">
+              <rect x="4" y="4" width="6" height="7" rx="1"/><rect x="12" y="4" width="6" height="7" rx="1"/>
+              <rect x="20" y="4" width="6" height="7" rx="1"/><rect x="28" y="4" width="6" height="7" rx="1"/>
+              <rect x="36" y="4" width="6" height="7" rx="1"/><rect x="44" y="4" width="6" height="7" rx="1"/>
+              <rect x="52" y="4" width="6" height="7" rx="1"/><rect x="60" y="4" width="6" height="7" rx="1"/>
+              <rect x="68" y="4" width="6" height="7" rx="1" fill="#f59e0b"/>
+              <rect x="76" y="4" width="6" height="7" rx="1" fill="#ff2a2a"/>
+              <rect x="84" y="4" width="6" height="7" rx="1" fill="#232e42"/>
+              <rect x="92" y="4" width="6" height="7" rx="1" fill="#232e42"/>
+              <rect x="100" y="4" width="6" height="7" rx="1" fill="#232e42"/>
+              <rect x="108" y="4" width="8" height="7" rx="1" fill="#232e42"/>
+            </g>
+            <rect x="4" y="15" width="24" height="30" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="31" y="15" width="58" height="30" rx="2.5" fill="#182030" stroke="#00d4ff" stroke-width="1"/>
+            <line x1="60" y1="18" x2="60" y2="42" stroke="#00d4ff" stroke-width="0.8"/>
+            <text x="45" y="33" text-anchor="middle" fill="#f0f4ff" font-size="11" font-weight="800" font-family="sans-serif">142</text>
+            <text x="74" y="30" text-anchor="middle" fill="#00d4ff" font-size="8" font-weight="800" font-family="sans-serif">5200</text>
+            <rect x="64" y="35" width="20" height="4" rx="1" fill="#00d4ff"/>
+            <rect x="92" y="15" width="24" height="30" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="4" y="48" width="26" height="14" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="32.5" y="48" width="26" height="14" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="61.5" y="48" width="26" height="14" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="90" y="48" width="26" height="14" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="4" y="65" width="112" height="4" rx="1" fill="#1e293b"/>
+          </svg>
+          <div class="design-hdr"><span class="design-title">Cyfrowy HUD</span><span class="design-badge">AKTYWNY</span></div>
+          <span class="design-desc">Segmenty LED + szeroki HUD + 2 boczne + 4 dół</span>
+        </button>
+
+        <button type="button" class="design-card" data-design="3" onclick="selectDesign(3)">
+          <svg class="design-svg" viewBox="0 0 120 72" aria-hidden="true">
+            <g>
+              <rect x="4" y="3" width="9" height="4.5" rx="1" fill="#10b981"/><rect x="15" y="3" width="9" height="4.5" rx="1" fill="#10b981"/>
+              <rect x="26" y="3" width="9" height="4.5" rx="1" fill="#f59e0b"/><rect x="37" y="3" width="9" height="4.5" rx="1" fill="#ff2a2a"/>
+              <rect x="74" y="3" width="9" height="4.5" rx="1" fill="#ff2a2a"/><rect x="85" y="3" width="9" height="4.5" rx="1" fill="#f59e0b"/>
+              <rect x="96" y="3" width="9" height="4.5" rx="1" fill="#10b981"/><rect x="107" y="3" width="9" height="4.5" rx="1" fill="#10b981"/>
+            </g>
+            <rect x="4" y="9.5" width="42" height="4" rx="1" fill="#182235"/>
+            <rect x="4" y="9.5" width="32" height="4" rx="1" fill="#ff2a2a"/>
+            <rect x="74" y="9.5" width="42" height="4" rx="1" fill="#182235"/>
+            <rect x="84" y="9.5" width="32" height="4" rx="1" fill="#ff2a2a"/>
+            <rect x="50" y="2.5" width="20" height="12" rx="2" fill="#0f1520" stroke="#00d4ff" stroke-width="0.9"/>
+            <text x="60" y="11" text-anchor="middle" fill="#f0f4ff" font-size="8.5" font-weight="800" font-family="sans-serif">4</text>
+            <rect x="4" y="17" width="32" height="13" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="4" y="32" width="32" height="13" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="4" y="47" width="32" height="13" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="39" y="17" width="42" height="43" rx="2.5" fill="#182030" stroke="#ff2a2a" stroke-width="1"/>
+            <text x="60" y="29" text-anchor="middle" fill="#ff2a2a" font-size="9" font-weight="800" font-family="sans-serif">7120</text>
+            <rect x="43" y="32" width="34" height="5" rx="1" fill="#ff2a2a"/>
+            <text x="60" y="51" text-anchor="middle" fill="#f0f4ff" font-size="12" font-weight="800" font-family="sans-serif">184</text>
+            <rect x="84" y="17" width="32" height="13" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="84" y="32" width="32" height="13" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="84" y="47" width="32" height="13" rx="2" fill="#151b26" stroke="#00d4ff" stroke-width="0.8"/>
+            <rect x="4" y="65" width="112" height="4" rx="1" fill="#1e293b"/>
+          </svg>
+          <div class="design-hdr"><span class="design-title">Wyścigowy GT</span><span class="design-badge">AKTYWNY</span></div>
+          <span class="design-desc">Diody F1 Shift-Light + wieża RPM + 2×3 paski</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Widoczne Wskaźniki (6 pól ekranu)</h2>
+      <div class="slots-columns" id="slots-container"></div>
+    </div>
+
+    <div class="card">
+      <h2>Kolory i Podświetlenie Ekranu</h2>
+      <div class="color-grid">
+        <label class="color-tile" for="col-primary">
+          <div class="color-meta"><span>Kolor główny</span><small id="hex-primary">#00D4FF</small></div>
+          <input type="color" id="col-primary" value="#00d4ff" oninput="onColorChange('primary')" />
+        </label>
+        <label class="color-tile" for="col-warn">
+          <div class="color-meta"><span>Alarm / Shift</span><small id="hex-warn">#FF2A2A</small></div>
+          <input type="color" id="col-warn" value="#ff2a2a" oninput="onColorChange('warn')" />
+        </label>
+        <label class="color-tile" for="col-text">
+          <div class="color-meta"><span>Cyfry główne</span><small id="hex-text">#F5F8FF</small></div>
+          <input type="color" id="col-text" value="#f5f8ff" oninput="onColorChange('text')" />
+        </label>
+        <label class="color-tile" for="col-bg">
+          <div class="color-meta"><span>Tło ekranu</span><small id="hex-bg">#080A10</small></div>
+          <input type="color" id="col-bg" value="#080a10" oninput="onColorChange('bg')" />
+        </label>
+      </div>
+
+      <div class="range-box">
+        <div class="range-hdr">
+          <label for="brightness">Jasność podświetlenia</label>
+          <span id="brightness-val">85%</span>
+        </div>
+        <input type="range" id="brightness" min="5" max="100" value="85" oninput="onBrightnessInput()" />
+      </div>
+    </div>
+
+
+  </section>
+
+  <!-- TAB: Vehicle (odometer, demo mode, Bluetooth / Wi-Fi) -->
+  <section id="panel-style" class="tab-panel">
+
+
+    <div class="card">
+      <h2>Przebieg (Odometer i TRIP)</h2>
+      <div class="field">
+        <label for="odo-input">Przebieg całkowity (km):</label>
+        <input type="number" id="odo-input" step="0.1" min="0" max="9999999" value="125430.0" />
+      </div>
+      <div class="btn-pair">
+        <button type="button" onclick="saveOdometer()">Zapisz przebieg NVS</button>
+        <button type="button" class="secondary" onclick="resetTrip()">Zeruj TRIP</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Symulator</h2>
+      <div class="form-2col">
+        <div class="field">
+          <span>Symulator (brak CAN)</span>
+          <label class="switch-tile" for="demo-mode">
+            <span>Demo Mode</span>
+            <input type="checkbox" id="demo-mode" checked onchange="markDirty(true)" />
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Łączność: Bluetooth i Wi-Fi</h2>
+      <p class="hint">
+        Bluetooth jest zawsze włączony. Panel Wi-Fi (sieć <b>uDash-S3</b>, adres 192.168.71.1) możesz wyłączyć, jeśli korzystasz tylko z aplikacji Bluetooth.
+        Zmiana Wi-Fi i PIN-u działa po ponownym uruchomieniu wyświetlacza. Po zmianie PIN-u usuń parowanie z uDash-S3 w ustawieniach Bluetooth telefonu.
+      </p>
+      <div class="form-2col">
+        <div class="field">
+          <span>Panel Wi-Fi</span>
+          <label class="switch-tile" for="wifi-enabled">
+            <span>Wi-Fi włączone</span>
+            <input type="checkbox" id="wifi-enabled" checked onchange="markDirty(true)" />
+          </label>
+        </div>
+        <div class="field">
+          <label for="ble-pin">PIN Bluetooth (6 cyfr, 0 = bez PIN-u)</label>
+          <input type="number" id="ble-pin" min="0" max="999999" step="1" value="123456" inputmode="numeric" oninput="markDirty(true)" />
+        </div>
+      </div>
+      <button type="button" class="secondary" id="restart-btn" style="margin-top:10px" onclick="restartDisplay()">🔄 Uruchom ponownie wyświetlacz</button>
+    </div>
+  </section>
+
+  <!-- TAB 3: Advanced CAN Parameters & Custom Sensors -->
+  <section id="panel-can" class="tab-panel">
+    <div class="card">
+      <div class="card-hdr">
+        <h2>Parametry i Adresy CAN</h2>
+        <span class="badge" id="params-count-badge">13 / 32</span>
+      </div>
+      <p class="hint">
+        Edytuj adresy CAN, bajty/bity, kolejność bajtów (Intel/Motorola), mnożnik i offset lub dodaj własne parametry dla kafelków ekranu.
+      </p>
+
+      <div class="adv-toolbar">
+        <button class="secondary" type="button" onclick="addCustomParam()">+ Dodaj własny parametr</button>
+        <div class="filter-row">
+          <div class="chip-group">
+            <button type="button" class="chip active" data-filter="all" onclick="setParamFilter('all')">Wszystkie</button>
+            <button type="button" class="chip" data-filter="builtin" onclick="setParamFilter('builtin')">Wbudowane</button>
+            <button type="button" class="chip" data-filter="custom" onclick="setParamFilter('custom')">Własne</button>
+          </div>
+          <input type="text" class="search-input" id="param-search" placeholder="Szukaj (np. RPM, 0x201)..." oninput="renderParamsList()" />
+        </div>
+      </div>
+
+      <details class="base-tools">
+        <summary>
+          <span>🔧 Adres bazowy rusEFI (Base ID) i reset</span>
+          <span class="chev">▼</span>
+        </summary>
+        <div class="base-tools-body">
+          <div class="base-tools-row">
+            <div class="field">
+              <label for="can-base-id">Bazowy adres CAN (np. 0x200)</label>
+              <input type="text" id="can-base-id" value="0x200" oninput="markDirty(true)" />
+            </div>
+            <button class="secondary compact" type="button" onclick="applyBaseIdToBuiltins()">Przelicz</button>
+          </div>
+          <button class="secondary" type="button" onclick="resetParamsToDefaults()">Przywróć domyślne rusEFI (0x200)</button>
+        </div>
+      </details>
+
+      <div id="params-list"></div>
+    </div>
+
+    <div class="card">
+      <h2>Skrzynia Biegów i Wskaźnik Biegu (GEAR)</h2>
+      <p class="hint">
+        Stały wskaźnik biegu (R / N / 1..8) widoczny na każdym układzie ekranu. W trybie <b>Auto</b> pobiera bieg z EMU lub CAN, a przy jego braku oblicza go z RPM, prędkości i przełożeń.
+      </p>
+      <div class="field" style="margin-bottom:10px;">
+        <label for="gear-mode">Źródło bieżącego biegu</label>
+        <select id="gear-mode" onchange="onGearModeChange(); markDirty(true)">
+          <option value="auto">Auto (CAN / EMU + obliczenia z przełożeń)</option>
+          <option value="can">Magistrala CAN (parametr "gear" / rusEFI)</option>
+          <option value="emu">Ecumaster EMU (CAN Stream Base + 4)</option>
+          <option value="calc">Obliczany (RPM + KM/H + przełożenia skrzyni)</option>
+        </select>
+      </div>
+
+      <div id="gear-emu-row" class="form-2col" style="margin-bottom:10px;">
+        <div class="field">
+          <label for="emu-base-id">Adres bazowy EMU CAN (HEX)</label>
+          <input type="text" id="emu-base-id" value="0x600" placeholder="0x600" oninput="updateEmuFramePreview(); markDirty(true)" />
+        </div>
+        <div class="field">
+          <span>Ramka biegu EMU</span>
+          <div class="switch-tile" style="cursor:default;">
+            <span id="emu-frame-preview" style="font-family:monospace;font-size:0.78rem;color:var(--accent);">0x604 · Bajt 0 (i8)</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="gear-calc-box">
+        <div class="form-2col">
+          <div class="field">
+            <label for="gear-count">Liczba biegów do przodu</label>
+            <select id="gear-count" onchange="onGearCountChange(); markDirty(true)">
+              <option value="4">4 biegi</option>
+              <option value="5">5 biegów</option>
+              <option value="6" selected>6 biegów</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="gear-tol">Tolerancja dopasowania (%)</label>
+            <input type="number" id="gear-tol" min="5" max="35" step="1" value="18" oninput="markDirty(true)" />
+          </div>
+          <div class="field">
+            <label for="final-drive">Przełożenie główne (Dyfer)</label>
+            <input type="number" id="final-drive" min="1.5" max="8.0" step="0.01" value="3.91" oninput="markDirty(true)" />
+          </div>
+          <div class="field">
+            <label for="tire-circ">Obwód koła (m)</label>
+            <input type="number" id="tire-circ" min="1.0" max="3.5" step="0.001" value="1.98" oninput="markDirty(true)" />
+          </div>
+        </div>
+
+        <div class="tire-calc-row">
+          <div class="field">
+            <label for="tire-spec">Kalkulator opony (np. 205/55 R16)</label>
+            <input type="text" id="tire-spec" value="205/55 R16" placeholder="225/45 R17" />
+          </div>
+          <button type="button" class="secondary compact" onclick="calcTireCirc()">Oblicz obwód</button>
+        </div>
+
+        <div style="margin-top:10px;">
+          <span style="font-size:0.76rem;color:var(--muted);font-weight:600;">Przełożenia kolejnych biegów skrzyni:</span>
+          <div class="gear-ratios-grid">
+            <div class="field"><label for="gear-r-0">Bieg 1</label><input type="number" id="gear-r-0" step="0.01" min="0.3" max="8.0" value="3.77" oninput="markDirty(true)" /></div>
+            <div class="field"><label for="gear-r-1">Bieg 2</label><input type="number" id="gear-r-1" step="0.01" min="0.3" max="8.0" value="2.18" oninput="markDirty(true)" /></div>
+            <div class="field"><label for="gear-r-2">Bieg 3</label><input type="number" id="gear-r-2" step="0.01" min="0.3" max="8.0" value="1.43" oninput="markDirty(true)" /></div>
+            <div class="field"><label for="gear-r-3">Bieg 4</label><input type="number" id="gear-r-3" step="0.01" min="0.3" max="8.0" value="1.08" oninput="markDirty(true)" /></div>
+            <div class="field" id="gear-wrap-4"><label for="gear-r-4">Bieg 5</label><input type="number" id="gear-r-4" step="0.01" min="0.3" max="8.0" value="0.85" oninput="markDirty(true)" /></div>
+            <div class="field" id="gear-wrap-5"><label for="gear-r-5">Bieg 6</label><input type="number" id="gear-r-5" step="0.01" min="0.3" max="8.0" value="0.70" oninput="markDirty(true)" /></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB: Warnings (shift light, EGT alarm, per-parameter thresholds) -->
+  <section id="panel-warn" class="tab-panel">
+    <div class="card">
+      <h2>Shift-Light, skala RPM i alarm EGT</h2>
+      <div class="form-2col">
+        <div class="field">
+          <label for="rpm-shift">Shift-Light (RPM)</label>
+          <input type="number" id="rpm-shift" step="100" min="2000" max="12000" value="6800" oninput="markDirty(true)" />
+        </div>
+        <div class="field">
+          <label for="rpm-max">Skala RPM Max</label>
+          <input type="number" id="rpm-max" step="500" min="4000" max="14000" value="8000" oninput="markDirty(true)" />
+        </div>
+        <div class="field">
+          <label for="egt-limit">Limit alarmu EGT (°C)</label>
+          <input type="number" id="egt-limit" step="10" min="400" max="1250" value="850" oninput="markDirty(true)" />
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Progi ostrzeżeń parametrów</h2>
+      <p class="hint">
+        Gdy wartość spadnie poniżej progu „min” albo przekroczy „max”, kafelek tego parametru na wyświetlaczu zmienia kolor na kolor alarmu.
+        Puste pole = brak ostrzeżenia. Obok widać bieżącą wartość.
+      </p>
+      <div style="overflow-x:auto">
+        <table class="warn-table">
+          <thead><tr><th>Parametr</th><th>Teraz</th><th>Min</th><th>Max</th></tr></thead>
+          <tbody id="warn-list"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: Parameter Logging (Pre/Post-Trigger + 4 MB Ring Storage) -->
+  <section id="panel-logs" class="tab-panel">
+    <div class="card">
+      <div class="card-hdr">
+        <h2>Rejestrator Parametrów</h2>
+        <span class="badge" id="log-state-badge">Gotowy</span>
+      </div>
+      <label class="switch-tile" for="log-enabled" style="margin-bottom:8px;">
+        <span>Włącz logowanie parametrów</span>
+        <input type="checkbox" id="log-enabled" checked onchange="markDirty(true)" />
+      </label>
+      <label class="switch-tile" for="log-auto-dl" style="margin-bottom:8px;">
+        <span>⚡ Auto-pobieranie CSV na telefon/PC po alarmie</span>
+        <input type="checkbox" id="log-auto-dl" checked onchange="saveBrowserLogPrefs()" />
+      </label>
+      <label class="switch-tile" for="log-powerloss-guard" style="margin-bottom:10px;">
+        <span>🛡️ Strażnik zaniku zasilania (zapis awaryjny z WS)</span>
+        <input type="checkbox" id="log-powerloss-guard" checked onchange="saveBrowserLogPrefs()" />
+      </label>
+
+      <div class="mem-bar-wrap"><div class="mem-bar-fill" id="log-mem-bar"></div></div>
+      <div class="mem-meta">
+        <span id="log-mem-text">Pamięć: 0 KB / 4096 KB (4 MB)</span>
+        <span id="log-live-info">Bufor pre: 0 prób.</span>
+      </div>
+      <p class="hint" style="margin-bottom:4px;">
+        Zapisuje wszystkie parametry CAN (CSV) przez <b>N s przed</b>, w trakcie oraz <b>N s po</b> wyzwoleniu. Po przekroczeniu 4 MB najstarsze logi są nadpisywane.
+      </p>
+
+      <div class="log-btn-grid">
+        <button type="button" onclick="logAction('trigger')">🔴 Nagraj</button>
+        <button type="button" class="secondary" onclick="logAction('stop')">⏹️ Stop</button>
+        <button type="button" class="danger" onclick="logAction('clear')">🗑️ Wyczyść</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Konfiguracja Wyzwalania (Pre / Post)</h2>
+      <div class="form-2col">
+        <div class="field">
+          <label for="log-pre-sec">Czas PRZED alarmem (s)</label>
+          <input type="number" id="log-pre-sec" min="1" max="120" value="10" oninput="markDirty(true)" />
+        </div>
+        <div class="field">
+          <label for="log-post-sec">Czas PO alarmie (s)</label>
+          <input type="number" id="log-post-sec" min="1" max="120" value="10" oninput="markDirty(true)" />
+        </div>
+        <div class="field">
+          <label for="log-interval">Interwał próbkowania</label>
+          <select id="log-interval" onchange="markDirty(true)">
+            <option value="50">50 ms (20 Hz)</option>
+            <option value="100" selected>100 ms (10 Hz)</option>
+            <option value="200">200 ms (5 Hz)</option>
+            <option value="500">500 ms (2 Hz)</option>
+            <option value="1000">1000 ms (1 Hz)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="log-trigger-mode">Warunek wyzwolenia</label>
+          <select id="log-trigger-mode" onchange="onLogTriggerModeChange(); markDirty(true)">
+            <option value="egt_alarm">Alarm EGT</option>
+            <option value="egt_or_shift">Alarm EGT lub Shift-Light</option>
+            <option value="param_above">Parametr &gt;= próg</option>
+            <option value="param_below">Parametr &lt;= próg</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-2col" id="log-param-row" style="display:none;margin-top:10px;">
+        <div class="field">
+          <label for="log-trigger-param">Parametr wyzwalający</label>
+          <select id="log-trigger-param" onchange="markDirty(true)"></select>
+        </div>
+        <div class="field">
+          <label for="log-trigger-threshold">Próg wyzwolenia</label>
+          <input type="number" step="any" id="log-trigger-threshold" value="850" oninput="markDirty(true)" />
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <h2>Pliki na płytce (PSRAM 4 MB + Backup NVS)</h2>
+        <button type="button" class="secondary compact" onclick="refreshLogsStatus()">Odśwież</button>
+      </div>
+      <div id="logs-file-list">
+        <div class="hint" style="text-align:center;padding:8px 0;">Brak zapisanych plików logów.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <h2>💾 Kopie awaryjne na tym urządzeniu</h2>
+        <button type="button" class="danger compact" onclick="clearLocalLogs()">Wyczyść</button>
+      </div>
+      <p class="hint">
+        Archiwum zapisane lokalnie w przeglądarce (w tym logi awaryjne po nagłym odcięciu zasilania płytki). Dostępne nawet offline.
+      </p>
+      <div id="local-logs-list">
+        <div class="hint" style="text-align:center;padding:8px 0;">Brak lokalnych kopii zapasowych.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sticky Bottom Save Bar -->
+  <div class="save-bar">
+    <span class="save-status" id="save-status">Zapisano</span>
+    <button type="button" id="save-main-btn" onclick="saveConfig()">💾 Zapisz ustawienia na ekranie</button>
+  </div>
+
+  <div id="toast" class="toast">Zapisano!</div>
+
+  <script>
+    const MAX_PARAMS = 32;
+    const CFG_CACHE_KEY = "udash_cfg_cache";
+    const AUTO_DL_KEY = "udash_log_auto_dl";
+    const POWERLOSS_KEY = "udash_log_powerloss_guard";
+    const IDB_NAME = "udash_logs_db";
+    const IDB_STORE = "logs";
+    const IDB_MAX_BYTES = 4 * 1024 * 1024;
+    const DEFAULT_PARAMS = [
+      { id: "rpm", name: "RPM (Obroty silnika)", label: "RPM", unit: "RPM", can_id: 0x201, ext: false, start_bit: 0, bit_len: 16, motorola: false, signed: false, factor: 1, offset: 0, decimals: 0, builtin: true },
+      { id: "speed", name: "VSS (Prędkość km/h)", label: "SPEED", unit: "km/h", can_id: 0x201, ext: false, start_bit: 48, bit_len: 8, motorola: false, signed: false, factor: 1, offset: 0, decimals: 0, builtin: true },
+      { id: "egt", name: "EGT (Temp. spalin)", label: "EGT", unit: "C", can_id: 0x209, ext: false, start_bit: 0, bit_len: 8, motorola: false, signed: false, factor: 5, offset: 0, decimals: 0, builtin: true },
+      { id: "coolant", name: "CLT (Temp. wody)", label: "CLT", unit: "C", can_id: 0x203, ext: false, start_bit: 16, bit_len: 8, motorola: false, signed: false, factor: 1, offset: -40, decimals: 0, builtin: true },
+      { id: "iat", name: "IAT (Temp. dolotu)", label: "IAT", unit: "C", can_id: 0x203, ext: false, start_bit: 24, bit_len: 8, motorola: false, signed: false, factor: 1, offset: -40, decimals: 0, builtin: true },
+      { id: "oil_press", name: "Ciśnienie oleju", label: "OIL P", unit: "kPa", can_id: 0x204, ext: false, start_bit: 16, bit_len: 16, motorola: false, signed: false, factor: 0.0333, offset: 0, decimals: 0, builtin: true },
+      { id: "oil_temp", name: "Temp. oleju", label: "OIL T", unit: "C", can_id: 0x204, ext: false, start_bit: 32, bit_len: 8, motorola: false, signed: false, factor: 1, offset: -40, decimals: 0, builtin: true },
+      { id: "afr", name: "AFR / Lambda", label: "AFR", unit: ":1", can_id: 0x207, ext: false, start_bit: 0, bit_len: 16, motorola: false, signed: false, factor: 0.00147, offset: 0, decimals: 1, builtin: true },
+      { id: "boost", name: "Boost (Doładowanie)", label: "BOOST", unit: "kPa", can_id: 0x203, ext: false, start_bit: 0, bit_len: 16, motorola: false, signed: false, factor: 0.0333, offset: -101.3, decimals: 0, builtin: true },
+      { id: "map", name: "MAP (Ciśnienie kolektora)", label: "MAP", unit: "kPa", can_id: 0x203, ext: false, start_bit: 0, bit_len: 16, motorola: false, signed: false, factor: 0.0333, offset: 0, decimals: 0, builtin: true },
+      { id: "vbat", name: "Napięcie akumulatora (VBAT)", label: "VBAT", unit: "V", can_id: 0x204, ext: false, start_bit: 48, bit_len: 16, motorola: false, signed: false, factor: 0.001, offset: 0, decimals: 1, builtin: true },
+      { id: "fuel_press", name: "Ciśnienie paliwa", label: "FUEL P", unit: "kPa", can_id: 0x207, ext: false, start_bit: 32, bit_len: 16, motorola: false, signed: false, factor: 0.0333, offset: 0, decimals: 0, builtin: true },
+      { id: "fuel_level", name: "Poziom paliwa", label: "FUEL", unit: "%", can_id: 0x203, ext: false, start_bit: 56, bit_len: 8, motorola: false, signed: false, factor: 0.5, offset: 0, decimals: 0, builtin: true },
+      { id: "gear", name: "Bieg (Gear CAN / EMU)", label: "GEAR", unit: "", can_id: 0x201, ext: false, start_bit: 56, bit_len: 8, motorola: false, signed: true, factor: 1, offset: 0, decimals: 0, builtin: true }
+    ];
+    const RUSEFI_OFFSETS = {
+      rpm: 1, speed: 1, egt: 9, coolant: 3, iat: 3,
+      oil_press: 4, oil_temp: 4, afr: 7, boost: 3, map: 3,
+      vbat: 4, fuel_press: 7, fuel_level: 3, gear: 1
+    };
+
+    const DESIGN_NAMES = ["Klasyczny", "Zegary Analogowe", "Cyfrowy HUD", "Wyścigowy GT"];
+    let currentParams = DEFAULT_PARAMS.map(p => ({ ...p }));
+    let currentSlots = ["egt", "coolant", "oil_press", "afr", "boost", "vbat"];
+    let currentDesign = 0;
+    let loadedPanelColor = 6214;
+    let loadedEgtHyst = 15;
+    let openParamIndices = new Set();
+    let paramFilterMode = "all";
+    let currentTab = "screen";
+    let isRecordingLogs = false;
+    let configLoadedFromDevice = false;
+    let hasUnsavedChanges = false;
+    let activeWs = null;
+    let wsRetryTimer = null;
+    let deferredInstallPrompt = null;
+    let audioCtx = null;
+    let lastBeepMs = 0;
+    let lastHandledLogId = null;
+    let lastWsRxMs = 0;
+    let isPageUnloading = false;
+    let wsPreBuffer = [];
+    let wsActiveRecording = false;
+    let wsTriggerTs = 0;
+    let wsActiveSamples = [];
+
+
+    // ======================================================================
+    // Transport: on the board's Wi-Fi (http://192.168.71.1) use HTTP + WebSocket,
+    // anywhere else (GitHub Pages, local file) talk to the board over Bluetooth LE.
+    // Protocol is documented at the top of src/ble.rs.
+    // ======================================================================
+    const USE_HTTP = location.protocol === "http:" && location.hostname !== "localhost" && location.hostname !== "127.0.0.1";
+    const BLE_SVC = "5504a993-9e8f-4002-8719-98fcd08ab1dd";
+    const BLE_RX = "cb9d67ea-1e7b-4c66-92d8-42b6294f53bd";
+    const BLE_TX = "79e6f693-f6f1-46ec-9437-efa6bbc9f210";
+    const BLE_TELE = "7c5ba393-7227-4a1c-ad68-34618e064ed7";
+    const BLE_WRITE_CHUNK = 180;
+    let lastTelemetry = null;
+
+    function bleLineSplitter(onLine) {
+      const dec = new TextDecoder();
+      let buf = "";
+      return (dv) => {
+        buf += dec.decode(dv, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl);
+          buf = buf.slice(nl + 1);
+          if (line.trim()) onLine(line);
+        }
+        if (buf.length > 65536) buf = "";
+      };
+    }
+
+    const Ble = {
+      device: null, rx: null, rid: 0, pending: new Map(), queue: Promise.resolve(),
+      connected: false, sink: null, reconnectTimer: null, userClosed: false,
+
+      setUi(state) {
+        const bar = document.getElementById("ble-bar");
+        const help = document.getElementById("ble-help");
+        const btn = document.getElementById("ble-connect-btn");
+        bar.classList.toggle("show", state !== "online");
+        help.style.display = state === "online" ? "none" : "block";
+        btn.disabled = state === "connecting";
+        btn.textContent = state === "connecting" ? "Łączenie…" : "🔗 Połącz z wyświetlaczem (Bluetooth)";
+        if (state !== "online") {
+          const badge = document.getElementById("ws-status");
+          badge.textContent = state === "connecting" ? "Łączenie..." : "Rozłączono";
+          badge.className = state === "connecting" ? "badge warn" : "badge";
+        }
+      },
+
+      async pick() {
+        if (!navigator.bluetooth) throw new Error("no_web_bluetooth");
+        const dev = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [BLE_SVC] }, { name: "uDash-S3" }],
+          optionalServices: [BLE_SVC]
+        });
+        this.attach(dev);
+      },
+
+      attach(dev) {
+        if (this.device === dev) return;
+        this.device = dev;
+        dev.addEventListener("gattserverdisconnected", () => this.onDisconnected());
+      },
+
+      async open() {
+        this.setUi("connecting");
+        const server = await this.device.gatt.connect();
+        const svc = await server.getPrimaryService(BLE_SVC);
+        this.rx = await svc.getCharacteristic(BLE_RX);
+        const tx = await svc.getCharacteristic(BLE_TX);
+        const tele = await svc.getCharacteristic(BLE_TELE);
+        const onTx = bleLineSplitter(line => this.onResponse(line));
+        const onTele = bleLineSplitter(line => { if (this.sink) this.sink._message(line); });
+        tx.addEventListener("characteristicvaluechanged", e => onTx(e.target.value));
+        tele.addEventListener("characteristicvaluechanged", e => onTele(e.target.value));
+        await tx.startNotifications();
+        await tele.startNotifications();
+        this.connected = true;
+        this.setUi("online");
+        // First request also triggers Android PIN pairing when the board requires it.
+        configLoadedFromDevice = false;
+        await loadInitialConfig();
+        if (this.sink) this.sink._open();
+        refreshLogsStatus();
+      },
+
+      onDisconnected() {
+        const wasConnected = this.connected;
+        this.connected = false;
+        this.rx = null;
+        for (const [, p] of this.pending) p.rej(new Error("disconnected"));
+        this.pending.clear();
+        this.setUi("offline");
+        if (this.sink) this.sink._close();
+        if (wasConnected && !this.userClosed) this.scheduleReconnect(1500);
+      },
+
+      scheduleReconnect(ms) {
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = setTimeout(async () => {
+          if (this.connected || !this.device) return;
+          try { await this.open(); } catch (_) { this.setUi("offline"); this.scheduleReconnect(Math.min(ms * 2, 15000)); }
+        }, ms);
+      },
+
+      onResponse(line) {
+        let msg;
+        try { msg = JSON.parse(line); } catch (_) { return; }
+        const p = this.pending.get(msg.rid);
+        if (!p) return;
+        this.pending.delete(msg.rid);
+        p.res(msg);
+      },
+
+      async write(text) {
+        const bytes = new TextEncoder().encode(text);
+        for (let off = 0; off < bytes.length; off += BLE_WRITE_CHUNK) {
+          await this.rx.writeValueWithResponse(bytes.slice(off, off + BLE_WRITE_CHUNK));
+        }
+      },
+
+      request(obj, timeoutMs = 15000) {
+        const run = async () => {
+          if (!this.connected || !this.rx) throw new Error("not_connected");
+          const rid = ++this.rid;
+          const answer = new Promise((res, rej) => {
+            this.pending.set(rid, { res, rej });
+            setTimeout(() => { if (this.pending.delete(rid)) rej(new Error("timeout")); }, timeoutMs);
+          });
+          await this.write(JSON.stringify({ ...obj, rid }) + "\n");
+          return answer;
+        };
+        const result = this.queue.then(run, run);
+        this.queue = result.catch(() => {});
+        return result;
+      }
+    };
+
+    function fakeResponse(ok, data, text) {
+      return {
+        ok, status: ok ? 200 : 400,
+        json: async () => data,
+        text: async () => (text !== undefined ? text : JSON.stringify(data))
+      };
+    }
+
+    async function bleDownloadLog(id) {
+      let offset = 0, total = 1, parts = [];
+      while (offset < total) {
+        const r = await Ble.request({ op: "log_read", id, offset, len: 4096 }, 20000);
+        if (r.error) return fakeResponse(false, r);
+        total = r.total;
+        parts.push(r.data);
+        offset += new TextEncoder().encode(r.data).length || 4096;
+        if (!r.data) break;
+      }
+      return fakeResponse(true, null, parts.join(""));
+    }
+
+    async function apiFetch(url, opts = {}) {
+      if (USE_HTTP) return fetch(url, opts);
+      const method = (opts.method || "GET").toUpperCase();
+      const body = opts.body ? JSON.parse(opts.body) : {};
+      const path = url.split("?")[0];
+      let r;
+      if (path === "/api/config" && method === "GET") {
+        r = await Ble.request({ op: "get_config" });
+        return fakeResponse(!r.error, r.cfg || r);
+      }
+      if (path === "/api/config") r = await Ble.request({ op: "set_config", cfg: body }, 30000);
+      else if (path === "/api/odometer") r = await Ble.request({ op: "odometer", ...body });
+      else if (path === "/api/logs/action") r = await Ble.request({ op: "log_action", ...body });
+      else if (path === "/api/logs") {
+        r = await Ble.request({ op: "logs" });
+        return fakeResponse(!r.error, r.logs || r);
+      } else if (path === "/api/logs/download") {
+        const id = parseInt(new URLSearchParams(url.split("?")[1] || "").get("id"), 10);
+        return bleDownloadLog(id);
+      } else throw new Error("unknown_endpoint " + path);
+      return fakeResponse(!r.error, r);
+    }
+
+    // WebSocket look-alike fed by Bluetooth telemetry notifications.
+    class BleTelemetrySocket {
+      constructor() {
+        this.readyState = 0;
+        this.onopen = this.onclose = this.onmessage = null;
+        Ble.sink = this;
+        if (Ble.connected) setTimeout(() => this._open(), 0);
+      }
+      _open() { if (this.readyState === 0) { this.readyState = 1; if (this.onopen) this.onopen(); } }
+      _message(line) { if (this.readyState === 1 && this.onmessage) this.onmessage({ data: line }); }
+      _close() { if (this.readyState < 2) { this.readyState = 3; if (this.onclose) this.onclose(); } }
+      close() { this.readyState = 3; if (Ble.sink === this) Ble.sink = null; }
+    }
+
+    async function bleConnectClick() {
+      try {
+        Ble.userClosed = false;
+        if (!Ble.device) await Ble.pick();
+        await Ble.open();
+        showToast("Połączono z wyświetlaczem przez Bluetooth");
+      } catch (e) {
+        Ble.setUi(Ble.connected ? "online" : "offline");
+        if (e && e.name === "NotFoundError") return; // user closed the picker
+        if (e && e.message === "no_web_bluetooth") {
+          showToast("Ta przeglądarka nie obsługuje Bluetooth. Użyj Chrome na Androidzie.", true);
+        } else {
+          showToast("Nie udało się połączyć: " + (e && e.message ? e.message : e), true);
+        }
+      }
+    }
+
+    async function bleAutoReconnect() {
+      // Reconnect without the picker to a board this browser already knows (Chrome with getDevices()).
+      if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+      try {
+        const devs = await navigator.bluetooth.getDevices();
+        const dev = devs.find(d => d.name === "uDash-S3");
+        if (!dev) return;
+        Ble.attach(dev);
+        await Ble.open();
+      } catch (_) { Ble.setUi("offline"); }
+    }
+
+    async function restartDisplay() {
+      if (USE_HTTP) { showToast("Restart z panelu Wi-Fi nie jest dostępny. Wyłącz i włącz zasilanie.", true); return; }
+      if (hasUnsavedChanges) { showToast("Najpierw zapisz ustawienia.", true); return; }
+      try {
+        const r = await Ble.request({ op: "restart" });
+        if (r.error) throw new Error(r.error);
+        showToast("Wyświetlacz uruchamia się ponownie…");
+      } catch (e) { showToast("Błąd: " + e.message, true); }
+    }
+
+    // ---------------- Warning thresholds ----------------
+    function warnNum(v) {
+      if (v === null || v === undefined || v === "") return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function blePinValue() {
+      const n = parseInt(document.getElementById("ble-pin").value, 10);
+      return Number.isFinite(n) && n >= 0 && n <= 999999 ? n : 123456;
+    }
+
+    function renderWarnList() {
+      const tb = document.getElementById("warn-list");
+      if (!tb) return;
+      tb.innerHTML = currentParams.map((p, i) => {
+        if (p.id === "gear") return "";
+        const lo = p.warn_lo ?? "", hi = p.warn_hi ?? "";
+        return `<tr id="warn-row-${i}">
+          <td class="wn">${esc(p.name || p.label)}<small>${esc(p.unit || "")}</small></td>
+          <td class="live" id="warn-live-${i}">--</td>
+          <td><input type="number" step="any" inputmode="decimal" aria-label="${esc(p.name || p.label)} min" data-i="${i}" data-k="warn_lo" value="${esc(lo)}" class="${lo === "" ? "" : "on"}" placeholder="—"></td>
+          <td><input type="number" step="any" inputmode="decimal" aria-label="${esc(p.name || p.label)} max" data-i="${i}" data-k="warn_hi" value="${esc(hi)}" class="${hi === "" ? "" : "on"}" placeholder="—"></td>
+        </tr>`;
+      }).join("");
+      if (lastTelemetry) updateWarnLive(lastTelemetry);
+    }
+
+    document.addEventListener("input", (ev) => {
+      const el = ev.target;
+      if (!el.dataset || !el.dataset.k || !el.closest("#warn-list")) return;
+      const p = currentParams[+el.dataset.i];
+      if (!p) return;
+      p[el.dataset.k] = warnNum(el.value);
+      el.classList.toggle("on", p[el.dataset.k] !== null);
+      markDirty(true);
+    });
+
+    function updateWarnLive(d) {
+      if (currentTab !== "warn" || !Array.isArray(d.param_values)) return;
+      for (let i = 0; i < currentParams.length; i++) {
+        const el = document.getElementById("warn-live-" + i);
+        if (!el || i >= d.param_values.length) continue;
+        const p = currentParams[i];
+        const v = d.param_values[i];
+        el.textContent = p._unsaved ? "--" : formatParamValue(v, p, false);
+        const alarm = (p.warn_lo != null && v < p.warn_lo) || (p.warn_hi != null && v > p.warn_hi);
+        const row = document.getElementById("warn-row-" + i);
+        if (row) row.classList.toggle("alarm", !p._unsaved && alarm);
+      }
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+    }
+
+    function markDirty(dirty) {
+      hasUnsavedChanges = !!dirty;
+      const st = document.getElementById("save-status");
+      const btn = document.getElementById("save-main-btn");
+      if (hasUnsavedChanges) {
+        st.textContent = "Niezapisane";
+        st.className = "save-status dirty";
+        btn.classList.add("dirty-btn");
+      } else {
+        st.textContent = "Zapisano";
+        st.className = "save-status";
+        btn.classList.remove("dirty-btn");
+      }
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      ["screen", "can", "warn", "logs", "style"].forEach(t => {
+        document.getElementById("panel-" + t).classList.toggle("active", t === tab);
+        document.getElementById("tab-btn-" + t).classList.toggle("active", t === tab);
+      });
+      if (tab === "logs") {
+        refreshLogsStatus();
+      }
+      if (tab === "warn") {
+        renderWarnList();
+      }
+    }
+
+    function onColorChange(kind) {
+      const inp = document.getElementById("col-" + kind);
+      const hexEl = document.getElementById("hex-" + kind);
+      if (inp && hexEl) hexEl.textContent = inp.value.toUpperCase();
+      markDirty(true);
+    }
+
+    function onBrightnessInput() {
+      const val = document.getElementById("brightness").value;
+      document.getElementById("brightness-val").textContent = val + "%";
+      markDirty(true);
+    }
+
+    function rgb888To565(hex) {
+      const v = parseInt(hex.replace("#", ""), 16);
+      const r = (v >> 16) & 255;
+      const g = (v >> 8) & 255;
+      const b = v & 255;
+      return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+    }
+
+    function rgb565ToHex(c) {
+      const r = ((c >> 11) & 0x1F) << 3;
+      const g = ((c >> 5) & 0x3F) << 2;
+      const b = (c & 0x1F) << 3;
+      return "#" + [r, g, b].map(x => x.toString(16).padStart(2, "0")).join("");
+    }
+
+    function parseCanId(str) {
+      const s = String(str).trim();
+      if (!s) return NaN;
+      let val;
+      if (/^0x[0-9a-f]+$/i.test(s)) {
+        val = parseInt(s, 16);
+      } else if (/^[0-9]+$/.test(s)) {
+        val = parseInt(s, 10);
+      } else if (/^[0-9a-f]+$/i.test(s) && /[a-f]/i.test(s)) {
+        val = parseInt(s, 16);
+      } else {
+        return NaN;
+      }
+      return Number.isFinite(val) ? val : NaN;
+    }
+
+    function formatCanId(id, ext) {
+      const n = Number(id);
+      if (!Number.isFinite(n) || n < 0) return "???";
+      return "0x" + Math.floor(n).toString(16).toUpperCase().padStart(ext ? 8 : 3, "0");
+    }
+
+    function formatParamValue(val, p, includeUnit = true) {
+      if (!Number.isFinite(val)) return "-";
+      const d = Math.max(0, Math.min(2, p.decimals || 0));
+      const unit = (includeUnit && p.unit) ? (" " + p.unit) : "";
+      return val.toFixed(d) + unit;
+    }
+
+    function validateParam(p) {
+      const maxId = p.ext ? 0x1FFFFFFF : 0x7FF;
+      const canId = parseCanId(p._can_id_str !== undefined ? p._can_id_str : formatCanId(p.can_id, p.ext));
+      if (!Number.isFinite(canId) || canId < 0 || canId > maxId) return "Nieprawidłowy adres CAN";
+      if (!Number.isFinite(p.start_bit) || p.start_bit < 0 || p.start_bit > 63) return "Bit startowy 0..63";
+      if (!Number.isFinite(p.bit_len) || p.bit_len < 1 || p.bit_len > 32) return "Długość 1..32 bity";
+      if (!Number.isFinite(p.factor)) return "Nieprawidłowy mnożnik";
+      if (!Number.isFinite(p.offset)) return "Nieprawidłowy offset";
+      if (!String(p.label || "").trim()) return "Pusta etykieta ekranu";
+      return null;
+    }
+
+    function readSlotsFromDom() {
+      const slots = [];
+      for (let i = 0; i < 6; i++) {
+        const el = document.getElementById("slot-" + i);
+        if (el && el.value) slots.push(el.value);
+        else slots.push(currentSlots[i] || "egt");
+      }
+      currentSlots = slots;
+      return slots;
+    }
+
+    function buildLiveMiniTiles() {
+      const grid = document.getElementById("live-tiles-grid");
+      grid.innerHTML = "";
+      for (let i = 0; i < 6; i++) {
+        const p = currentParams.find(x => x.id === currentSlots[i]) || currentParams[0];
+        const div = document.createElement("div");
+        div.className = "mini-tile" + (i >= 3 ? " right-side" : "");
+        div.innerHTML = `<span class="mini-lbl" id="mlbl-${i}">${esc(p ? p.label : "--")}</span>` +
+          `<span class="mini-val"><span id="mval-${i}">--</span><span class="mini-unit" id="munit-${i}">${esc(p && p.unit ? p.unit : "")}</span></span>`;
+        grid.appendChild(div);
+      }
+    }
+
+    function refreshLiveMiniTileHeaders() {
+      for (let i = 0; i < 6; i++) {
+        const p = currentParams.find(x => x.id === currentSlots[i]);
+        const l = document.getElementById("mlbl-" + i);
+        const u = document.getElementById("munit-" + i);
+        if (l) l.textContent = p ? (p.label || p.id) : "--";
+        if (u) u.textContent = (p && p.unit) ? p.unit : "";
+      }
+    }
+
+    function getSlotLayoutMeta(design) {
+      if (design === 1) {
+        return {
+          col1: "Środek i Dół (L)",
+          col2: "Dolny rząd (P)",
+          labels: ["Środek Góra", "Środek Dół", "Dół 1 (Lewy)", "Dół 2", "Dół 3", "Dół 4 (Prawy)"]
+        };
+      }
+      if (design === 2) {
+        return {
+          col1: "Lewy bok i Dół",
+          col2: "Prawy bok i Dół",
+          labels: ["Lewy Wysoki", "Dół 1", "Dół 2", "Prawy Wysoki", "Dół 3", "Dół 4"]
+        };
+      }
+      return {
+        col1: "Lewa strona",
+        col2: "Prawa strona",
+        labels: ["Górny", "Środkowy", "Dolny", "Górny", "Środkowy", "Dolny"]
+      };
+    }
+
+    function syncDesignSelectionUi(designId) {
+      const id = Math.max(0, Math.min(3, parseInt(designId, 10) || 0));
+      currentDesign = id;
+      document.querySelectorAll(".design-card[data-design], .design-pill[data-design]").forEach(el => {
+        el.classList.toggle("active", Number(el.dataset.design) === id);
+      });
+      const badge = document.getElementById("design-active-badge");
+      if (badge) badge.textContent = DESIGN_NAMES[id] || "Klasyczny";
+    }
+
+    function selectDesign(designId, mark = true) {
+      syncDesignSelectionUi(designId);
+      buildSlotSelectors(readSlotsFromDom());
+      if (mark) markDirty(true);
+    }
+
+    function buildSlotSelectors(slots) {
+      if (slots && slots.length === 6) {
+        currentSlots = [...slots];
+      }
+      const container = document.getElementById("slots-container");
+      container.innerHTML = "";
+      const meta = getSlotLayoutMeta(currentDesign);
+      const labels = meta.labels;
+      const tileOptions = currentParams.filter(p => p.id !== "rpm" && p.id !== "speed" && p.id !== "gear");
+      const fallbackId = tileOptions.length ? tileOptions[0].id : (currentParams[0] ? currentParams[0].id : "egt");
+
+      const leftCol = document.createElement("div");
+      leftCol.className = "slot-col";
+      leftCol.innerHTML = `<div class="slot-col-title">${esc(meta.col1)}</div>`;
+
+      const rightCol = document.createElement("div");
+      rightCol.className = "slot-col";
+      rightCol.innerHTML = `<div class="slot-col-title">${esc(meta.col2)}</div>`;
+
+      for (let i = 0; i < 6; i++) {
+        const div = document.createElement("div");
+        div.className = "slot-item";
+        const lbl = document.createElement("label");
+        lbl.textContent = labels[i];
+        lbl.htmlFor = "slot-" + i;
+        const sel = document.createElement("select");
+        sel.id = "slot-" + i;
+        const selectedId = tileOptions.some(p => p.id === currentSlots[i]) ? currentSlots[i] : fallbackId;
+        currentSlots[i] = selectedId;
+
+        tileOptions.forEach(p => {
+          const o = document.createElement("option");
+          o.value = p.id;
+          o.textContent = (p.name || p.label) + (p.builtin ? "" : " [Własny]");
+          if (selectedId === p.id) o.selected = true;
+          sel.appendChild(o);
+        });
+        sel.addEventListener("change", () => {
+          currentSlots[i] = sel.value;
+          refreshLiveMiniTileHeaders();
+          markDirty(true);
+        });
+
+        div.appendChild(lbl);
+        div.appendChild(sel);
+        (i < 3 ? leftCol : rightCol).appendChild(div);
+      }
+
+      container.appendChild(leftCol);
+      container.appendChild(rightCol);
+      buildLiveMiniTiles();
+    }
+
+    function setParamFilter(mode) {
+      paramFilterMode = mode;
+      document.querySelectorAll(".chip[data-filter]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.filter === mode);
+      });
+      renderParamsList();
+    }
+
+    function buildParamSummaryHtml(p, idx) {
+      const canStr = p._can_id_str !== undefined ? p._can_id_str : formatCanId(p.can_id, p.ext);
+      const posStr = (p.start_bit % 8 === 0 && p.bit_len % 8 === 0)
+        ? `B${p.start_bit / 8}`
+        : `b${p.start_bit}`;
+      const ordStr = p.motorola ? "BE" : "LE";
+      const extStr = p.ext ? " · 29b" : "";
+      const customBadge = p.builtin ? "" : `<span class="tag custom">WŁASNY</span>`;
+      return `<div class="param-sum-left">` +
+        `<div class="param-title-line"><span class="param-name">${esc(p.name || p.id)}</span>` +
+        `<span class="tag">${esc(p.label || "?")}</span>${customBadge}</div>` +
+        `<div class="param-meta">${esc(canStr)}${extStr} · ${posStr} · ${p.bit_len}b · ${ordStr}</div>` +
+        `</div>` +
+        `<div class="param-sum-right">` +
+        `<span class="param-live ${p._unsaved ? "unsaved" : ""}" id="p-live-${idx}">${p._unsaved ? "nowy" : "-"}</span>` +
+        `<span class="chev">▼</span>` +
+        `</div>`;
+    }
+
+    function renderParamsList() {
+      setTimeout(renderWarnList, 0);
+      const list = document.getElementById("params-list");
+      const query = (document.getElementById("param-search")?.value || "").trim().toLowerCase();
+      document.getElementById("params-count-badge").textContent = `${currentParams.length} / ${MAX_PARAMS}`;
+
+      const rows = currentParams.map((p, idx) => ({ p, idx })).filter(({ p }) => {
+        if (paramFilterMode === "builtin" && !p.builtin) return false;
+        if (paramFilterMode === "custom" && p.builtin) return false;
+        if (!query) return true;
+        const canStr = formatCanId(p.can_id, p.ext).toLowerCase();
+        return (p.name || "").toLowerCase().includes(query)
+          || (p.label || "").toLowerCase().includes(query)
+          || (p.id || "").toLowerCase().includes(query)
+          || canStr.includes(query);
+      });
+
+      if (rows.length === 0) {
+        list.innerHTML = '<div class="hint" style="text-align:center;padding:12px 0;">Brak parametrów pasujących do filtra.</div>';
+        return;
+      }
+
+      list.innerHTML = rows.map(({ p, idx }) => {
+        const canHex = p._can_id_str !== undefined ? p._can_id_str : formatCanId(p.can_id, p.ext);
+        const startByte = Math.floor((p.start_bit || 0) / 8);
+        const bad = validateParam(p);
+        const isOpen = openParamIndices.has(idx) ? "open" : "";
+        const delBtn = p.builtin
+          ? ""
+          : `<button class="danger compact" type="button" onclick="deleteParam(${idx})">Usuń</button>`;
+
+        return `<details class="param-card ${bad ? "invalid" : ""}" data-pidx="${idx}" ${isOpen}>` +
+          `<summary id="p-sum-${idx}">${buildParamSummaryHtml(p, idx)}</summary>` +
+          `<div class="param-body">` +
+            `<div class="pg-head">` +
+              `<label class="pf pf-name"><span>Nazwa parametru</span>` +
+                `<input type="text" maxlength="32" data-p="${idx}:name" value="${esc(p.name)}" /></label>` +
+              `<label class="pf"><span>Etykieta LCD</span>` +
+                `<input type="text" maxlength="10" data-p="${idx}:label" value="${esc(p.label)}" /></label>` +
+              `<label class="pf"><span>Jednostka</span>` +
+                `<input type="text" maxlength="6" data-p="${idx}:unit" value="${esc(p.unit)}" /></label>` +
+            `</div>` +
+            `<div class="pg-2">` +
+              `<label class="pf"><span>Adres CAN (HEX / DEC)</span>` +
+                `<input type="text" data-p="${idx}:can_id" value="${esc(canHex)}" placeholder="0x201" /></label>` +
+              `<label class="pf"><span>Kolejność bajtów</span>` +
+                `<select data-p="${idx}:motorola">` +
+                  `<option value="0" ${!p.motorola ? "selected" : ""}>Intel (LE)</option>` +
+                  `<option value="1" ${p.motorola ? "selected" : ""}>Motorola (BE)</option>` +
+                `</select></label>` +
+            `</div>` +
+            `<div class="pg-3">` +
+              `<label class="pf"><span>Bajt (0..7)</span>` +
+                `<input type="number" data-p="${idx}:start_byte" min="0" max="7" value="${startByte}" /></label>` +
+              `<label class="pf"><span>Bit (0..63)</span>` +
+                `<input type="number" data-p="${idx}:start_bit" min="0" max="63" value="${p.start_bit}" /></label>` +
+              `<label class="pf"><span>Długość (b)</span>` +
+                `<input type="number" data-p="${idx}:bit_len" min="1" max="32" value="${p.bit_len}" /></label>` +
+            `</div>` +
+            `<div class="pg-3">` +
+              `<label class="pf"><span>Mnożnik</span>` +
+                `<input type="number" step="any" data-p="${idx}:factor" value="${p.factor}" /></label>` +
+              `<label class="pf"><span>Offset</span>` +
+                `<input type="number" step="any" data-p="${idx}:offset" value="${p.offset}" /></label>` +
+              `<label class="pf"><span>Przecinek</span>` +
+                `<select data-p="${idx}:decimals">` +
+                  `<option value="0" ${p.decimals === 0 ? "selected" : ""}>0</option>` +
+                  `<option value="1" ${p.decimals === 1 ? "selected" : ""}>0.1</option>` +
+                  `<option value="2" ${p.decimals === 2 ? "selected" : ""}>0.01</option>` +
+                `</select></label>` +
+            `</div>` +
+            `<div class="pg-flags">` +
+              `<label class="pf-chk"><input type="checkbox" data-p="${idx}:ext" ${p.ext ? "checked" : ""} /><span>Ramka 29-bit (EXT)</span></label>` +
+              `<label class="pf-chk"><input type="checkbox" data-p="${idx}:signed" ${p.signed ? "checked" : ""} /><span>Ze znakiem (Signed)</span></label>` +
+              delBtn +
+            `</div>` +
+          `</div></details>`;
+      }).join("");
+    }
+
+    function updateSingleParamCardMeta(idx) {
+      const p = currentParams[idx];
+      if (!p) return;
+      const sum = document.getElementById("p-sum-" + idx);
+      const liveTextPrev = document.getElementById("p-live-" + idx)?.textContent || "-";
+      const liveWasUnsaved = document.getElementById("p-live-" + idx)?.classList.contains("unsaved");
+      if (sum) {
+        sum.innerHTML = buildParamSummaryHtml(p, idx);
+        const liveEl = document.getElementById("p-live-" + idx);
+        if (liveEl) {
+          liveEl.textContent = liveTextPrev;
+          if (liveWasUnsaved) liveEl.classList.add("unsaved");
+        }
+      }
+      const card = document.querySelector(`.param-card[data-pidx="${idx}"]`);
+      if (card) {
+        card.classList.toggle("invalid", !!validateParam(p));
+      }
+    }
+
+    document.getElementById("params-list").addEventListener("toggle", (ev) => {
+      const card = ev.target.closest && ev.target.closest(".param-card");
+      if (!card) return;
+      const idx = Number(card.dataset.pidx);
+      if (card.open) openParamIndices.add(idx);
+      else openParamIndices.delete(idx);
+    }, true);
+
+    document.getElementById("params-list").addEventListener("input", (ev) => {
+      const spec = ev.target.dataset && ev.target.dataset.p;
+      if (!spec) return;
+      const [idxStr, field] = spec.split(":");
+      const idx = Number(idxStr);
+      const p = currentParams[idx];
+      if (!p) return;
+
+      if (field === "can_id") {
+        p._can_id_str = ev.target.value;
+        const parsed = parseCanId(ev.target.value);
+        if (Number.isFinite(parsed)) p.can_id = parsed;
+      } else if (field === "ext") {
+        p.ext = ev.target.checked;
+      } else if (field === "start_byte") {
+        const b = Math.max(0, Math.min(7, parseInt(ev.target.value, 10) || 0));
+        p.start_bit = b * 8;
+        const sbInput = document.querySelector(`[data-p="${idx}:start_bit"]`);
+        if (sbInput) sbInput.value = p.start_bit;
+      } else if (field === "start_bit") {
+        const sb = Math.max(0, Math.min(63, parseInt(ev.target.value, 10) || 0));
+        p.start_bit = sb;
+        const bInput = document.querySelector(`[data-p="${idx}:start_byte"]`);
+        if (bInput) bInput.value = Math.floor(sb / 8);
+      } else if (field === "bit_len") {
+        p.bit_len = parseInt(ev.target.value, 10);
+      } else if (field === "motorola") {
+        p.motorola = ev.target.value === "1";
+      } else if (field === "signed") {
+        p.signed = ev.target.checked;
+      } else if (field === "factor") {
+        p.factor = ev.target.value === "" ? NaN : parseFloat(ev.target.value);
+      } else if (field === "offset") {
+        p.offset = ev.target.value === "" ? NaN : parseFloat(ev.target.value);
+      } else if (field === "decimals") {
+        p.decimals = parseInt(ev.target.value, 10) || 0;
+      } else if (field === "name") {
+        p.name = ev.target.value;
+        buildSlotSelectors(readSlotsFromDom());
+        buildLogTriggerParams();
+      } else if (field === "label") {
+        p.label = ev.target.value;
+        buildSlotSelectors(readSlotsFromDom());
+        buildLogTriggerParams();
+      } else if (field === "unit") {
+        p.unit = ev.target.value;
+        refreshLiveMiniTileHeaders();
+      }
+
+      updateSingleParamCardMeta(idx);
+      markDirty(true);
+    });
+
+    function addCustomParam() {
+      if (currentParams.length >= MAX_PARAMS) {
+        showToast(`Osiągnięto limit ${MAX_PARAMS} parametrów!`, true);
+        return;
+      }
+      const existingIds = new Set(currentParams.map(p => p.id));
+      let n = 1;
+      while (existingIds.has("custom_" + n)) n++;
+      const newParam = {
+        id: "custom_" + n,
+        name: "Własny parametr " + n,
+        label: "PARAM " + n,
+        unit: "",
+        can_id: 0x200,
+        ext: false,
+        start_bit: 0,
+        bit_len: 16,
+        motorola: false,
+        signed: false,
+        factor: 1,
+        offset: 0,
+        decimals: 0,
+        builtin: false,
+        _unsaved: true
+      };
+      currentParams.push(newParam);
+      const newIdx = currentParams.length - 1;
+      if (paramFilterMode === "builtin") setParamFilter("all");
+      document.getElementById("param-search").value = "";
+      openParamIndices.add(newIdx);
+      buildSlotSelectors(readSlotsFromDom());
+      buildLogTriggerParams();
+      renderParamsList();
+      markDirty(true);
+      const card = document.querySelector(`.param-card[data-pidx="${newIdx}"]`);
+      if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      showToast("Dodano parametr — skonfiguruj i zapisz!");
+    }
+
+    function deleteParam(idx) {
+      const p = currentParams[idx];
+      if (!p || p.builtin) return;
+      const removedId = p.id;
+      currentParams.splice(idx, 1);
+
+      const shiftedOpen = new Set();
+      openParamIndices.forEach(i => {
+        if (i < idx) shiftedOpen.add(i);
+        else if (i > idx) shiftedOpen.add(i - 1);
+      });
+      openParamIndices = shiftedOpen;
+
+      readSlotsFromDom();
+      const fallback = currentParams.find(x => x.id !== "rpm" && x.id !== "speed" && x.id !== "gear")?.id || "egt";
+      currentSlots = currentSlots.map(s => (s === removedId ? fallback : s));
+      buildSlotSelectors(currentSlots);
+      buildLogTriggerParams();
+      renderParamsList();
+      markDirty(true);
+      showToast("Usunięto parametr (kliknij Zapisz)");
+    }
+
+    function applyBaseIdToBuiltins() {
+      const baseId = parseCanId(document.getElementById("can-base-id").value);
+      if (!Number.isFinite(baseId) || baseId < 0 || baseId > 0x7F0) {
+        showToast("Podaj poprawny bazowy adres 11-bit (np. 0x200)", true);
+        return;
+      }
+      currentParams.forEach(p => {
+        if (RUSEFI_OFFSETS[p.id] !== undefined) {
+          p.can_id = baseId + RUSEFI_OFFSETS[p.id];
+          p.ext = false;
+          p._can_id_str = formatCanId(p.can_id, false);
+        }
+      });
+      renderParamsList();
+      markDirty(true);
+      showToast(`Przeliczono adresy CAN od ${formatCanId(baseId, false)}`);
+    }
+
+    function resetParamsToDefaults() {
+      if (!confirm("Przywrócić domyślną mapę parametrów rusEFI (0x200)?")) return;
+      document.getElementById("can-base-id").value = "0x200";
+      currentParams = DEFAULT_PARAMS.map(p => ({ ...p }));
+      openParamIndices.clear();
+      readSlotsFromDom();
+      const validIds = new Set(currentParams.map(p => p.id));
+      const defSlots = ["egt", "coolant", "oil_press", "afr", "boost", "vbat"];
+      currentSlots = currentSlots.map((s, i) => (validIds.has(s) ? s : defSlots[i]));
+      buildSlotSelectors(currentSlots);
+      buildLogTriggerParams();
+      renderParamsList();
+      markDirty(true);
+      showToast("Przywrócono domyślne parametry rusEFI");
+    }
+
+    function triggerPhoneEgtAlarm() {
+      const now = Date.now();
+      if (now - lastBeepMs < 650) return;
+      lastBeepMs = now;
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.value = 1850;
+        gain.gain.value = 0.25;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.22);
+      } catch (_) {}
+    }
+
+    function showToast(msg, isErr = false) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = isErr ? "toast err" : "toast";
+      t.style.display = "block";
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => { t.style.display = "none"; }, 2600);
+    }
+
+    function formatGearLabel(g) {
+      const n = Math.round(Number(g) || 0);
+      if (n < 0) return "R";
+      if (n === 0) return "N";
+      return String(Math.min(8, n));
+    }
+
+    function updateEmuFramePreview() {
+      const base = parseCanId(document.getElementById("emu-base-id")?.value || "0x600");
+      const el = document.getElementById("emu-frame-preview");
+      if (!el) return;
+      if (Number.isFinite(base) && base >= 0 && base <= 0x7F0) {
+        el.textContent = `${formatCanId(base + 4, false)} · Bajt 0 (i8)`;
+      } else {
+        el.textContent = "Nieprawidłowy adres";
+      }
+    }
+
+    function onGearModeChange() {
+      const mode = document.getElementById("gear-mode")?.value || "auto";
+      const emuRow = document.getElementById("gear-emu-row");
+      const calcBox = document.getElementById("gear-calc-box");
+      if (emuRow) emuRow.style.display = (mode === "emu" || mode === "auto") ? "grid" : "none";
+      if (calcBox) calcBox.style.display = (mode === "calc" || mode === "auto") ? "block" : "none";
+      updateEmuFramePreview();
+    }
+
+    function onGearCountChange() {
+      const cnt = parseInt(document.getElementById("gear-count")?.value || "6", 10);
+      const w4 = document.getElementById("gear-wrap-4");
+      const w5 = document.getElementById("gear-wrap-5");
+      if (w4) w4.style.display = cnt >= 5 ? "flex" : "none";
+      if (w5) w5.style.display = cnt >= 6 ? "flex" : "none";
+    }
+
+    function calcTireCirc() {
+      const raw = (document.getElementById("tire-spec")?.value || "").trim().toUpperCase();
+      const m = raw.match(/(\d{3})\s*\/\s*(\d{2})\s*[R\-]?\s*(\d{2})/);
+      if (!m) {
+        showToast("Podaj rozmiar np. 205/55 R16", true);
+        return;
+      }
+      const w = parseFloat(m[1]);
+      const prof = parseFloat(m[2]);
+      const rim = parseFloat(m[3]);
+      const diamMm = rim * 25.4 + 2.0 * (w * (prof / 100.0));
+      const circM = (Math.PI * diamMm) / 1000.0;
+      document.getElementById("tire-circ").value = circM.toFixed(3);
+      markDirty(true);
+      showToast(`Obliczono obwód: ${circM.toFixed(3)} m`);
+    }
+
+    function applyConfigToForm(cfg) {
+      document.getElementById("egt-limit").value = cfg.egt_alarm_c;
+      document.getElementById("rpm-shift").value = cfg.rpm_shift;
+      document.getElementById("rpm-max").value = cfg.rpm_max;
+      document.getElementById("brightness").value = cfg.brightness_pct;
+      document.getElementById("brightness-val").textContent = (cfg.brightness_pct ?? 85) + "%";
+      document.getElementById("demo-mode").checked = cfg.demo_mode;
+      document.getElementById("wifi-enabled").checked = cfg.wifi_enabled ?? true;
+      document.getElementById("ble-pin").value = cfg.ble_pin ?? 123456;
+
+      document.getElementById("gear-mode").value = cfg.gear_mode || "auto";
+      document.getElementById("emu-base-id").value = formatCanId(cfg.emu_base_id ?? 0x600, false);
+      document.getElementById("gear-count").value = String(cfg.gear_count ?? 6);
+      document.getElementById("gear-tol").value = cfg.gear_tol_pct ?? 18;
+      document.getElementById("final-drive").value = cfg.final_drive ?? 3.91;
+      document.getElementById("tire-circ").value = cfg.tire_circ_m ?? 1.98;
+      const ratios = Array.isArray(cfg.gear_ratios) && cfg.gear_ratios.length === 6
+        ? cfg.gear_ratios
+        : [3.77, 2.18, 1.43, 1.08, 0.85, 0.70];
+      for (let i = 0; i < 6; i++) {
+        const el = document.getElementById("gear-r-" + i);
+        if (el) el.value = ratios[i];
+      }
+      onGearModeChange();
+      onGearCountChange();
+
+      const cPri = rgb565ToHex(cfg.primary_color_rgb565);
+      const cWrn = rgb565ToHex(cfg.warning_color_rgb565);
+      const cTxt = rgb565ToHex(cfg.text_color_rgb565);
+      const cBg = rgb565ToHex(cfg.bg_color_rgb565);
+      document.getElementById("col-primary").value = cPri;
+      document.getElementById("hex-primary").textContent = cPri.toUpperCase();
+      document.getElementById("col-warn").value = cWrn;
+      document.getElementById("hex-warn").textContent = cWrn.toUpperCase();
+      document.getElementById("col-text").value = cTxt;
+      document.getElementById("hex-text").textContent = cTxt.toUpperCase();
+      document.getElementById("col-bg").value = cBg;
+      document.getElementById("hex-bg").textContent = cBg.toUpperCase();
+
+      loadedPanelColor = cfg.panel_color_rgb565 ?? 6214;
+      loadedEgtHyst = cfg.egt_hysteresis_c ?? 15;
+      document.getElementById("can-base-id").value = formatCanId(cfg.can_base_id ?? 0x200, false);
+
+      if (Array.isArray(cfg.params) && cfg.params.length > 0) {
+        currentParams = cfg.params.map(p => ({ ...p }));
+      }
+
+      document.getElementById("log-enabled").checked = cfg.log_enabled ?? true;
+      document.getElementById("log-pre-sec").value = cfg.log_pre_sec ?? 10;
+      document.getElementById("log-post-sec").value = cfg.log_post_sec ?? 10;
+      document.getElementById("log-interval").value = String(cfg.log_interval_ms ?? 100);
+      document.getElementById("log-trigger-mode").value = cfg.log_trigger_mode || "egt_alarm";
+      document.getElementById("log-trigger-threshold").value = cfg.log_trigger_threshold ?? 850;
+      buildLogTriggerParams(cfg.log_trigger_param || "egt");
+      onLogTriggerModeChange();
+
+      syncDesignSelectionUi(cfg.display_design ?? 0);
+      buildSlotSelectors(cfg.slots);
+      renderParamsList();
+      markDirty(false);
+    }
+
+    async function loadInitialConfig() {
+      try {
+        const res = await apiFetch("/api/config", { cache: "no-store" });
+        if (!res.ok) throw new Error("http_" + res.status);
+        const cfg = await res.json();
+        configLoadedFromDevice = true;
+        try { localStorage.setItem(CFG_CACHE_KEY, JSON.stringify(cfg)); } catch (_) {}
+        applyConfigToForm(cfg);
+      } catch (e) {
+        try {
+          const cachedRaw = localStorage.getItem(CFG_CACHE_KEY);
+          if (cachedRaw) {
+            applyConfigToForm(JSON.parse(cachedRaw));
+            return;
+          }
+        } catch (_) {}
+        buildSlotSelectors(["egt", "coolant", "oil_press", "afr", "boost", "vbat"]);
+        renderParamsList();
+      }
+    }
+
+    async function saveConfig() {
+      const slots = readSlotsFromDom();
+      for (let i = 0; i < currentParams.length; i++) {
+        const err = validateParam(currentParams[i]);
+        if (err) {
+          switchTab("can");
+          if (paramFilterMode === "builtin" && !currentParams[i].builtin) setParamFilter("all");
+          if (paramFilterMode === "custom" && currentParams[i].builtin) setParamFilter("all");
+          document.getElementById("param-search").value = "";
+          openParamIndices.add(i);
+          renderParamsList();
+          const card = document.querySelector(`.param-card[data-pidx="${i}"]`);
+          if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+          showToast(`Błąd w "${currentParams[i].name || currentParams[i].id}": ${err}`, true);
+          return;
+        }
+      }
+
+      const baseIdParsed = parseCanId(document.getElementById("can-base-id").value);
+      const canBaseId = (Number.isFinite(baseIdParsed) && baseIdParsed >= 0 && baseIdParsed <= 0x7FF)
+        ? baseIdParsed
+        : 0x200;
+
+      const sanitizedParams = currentParams.map(p => {
+        const canId = parseCanId(p._can_id_str !== undefined ? p._can_id_str : formatCanId(p.can_id, p.ext));
+        return {
+          id: String(p.id).trim(),
+          name: String(p.name || p.label).trim(),
+          label: String(p.label).trim().slice(0, 10),
+          unit: String(p.unit || "").trim().slice(0, 6),
+          can_id: canId,
+          ext: !!p.ext,
+          start_bit: Math.max(0, Math.min(63, Number(p.start_bit) || 0)),
+          bit_len: Math.max(1, Math.min(32, Number(p.bit_len) || 8)),
+          motorola: !!p.motorola,
+          signed: !!p.signed,
+          factor: Number(p.factor),
+          offset: Number(p.offset),
+          decimals: Math.max(0, Math.min(2, Number(p.decimals) || 0)),
+          builtin: !!p.builtin,
+          warn_lo: warnNum(p.warn_lo),
+          warn_hi: warnNum(p.warn_hi)
+        };
+      });
+
+      const emuBaseParsed = parseCanId(document.getElementById("emu-base-id").value);
+      const emuBaseId = (Number.isFinite(emuBaseParsed) && emuBaseParsed >= 0 && emuBaseParsed <= 0x7F0)
+        ? emuBaseParsed
+        : 0x600;
+      const gearRatios = [];
+      for (let i = 0; i < 6; i++) {
+        const val = parseFloat(document.getElementById("gear-r-" + i)?.value);
+        gearRatios.push(Number.isFinite(val) ? Math.max(0.3, Math.min(8.0, val)) : 1.0);
+      }
+      const finalDrive = parseFloat(document.getElementById("final-drive").value);
+      const tireCirc = parseFloat(document.getElementById("tire-circ").value);
+
+      const payload = {
+        bg_color_rgb565: rgb888To565(document.getElementById("col-bg").value),
+        primary_color_rgb565: rgb888To565(document.getElementById("col-primary").value),
+        warning_color_rgb565: rgb888To565(document.getElementById("col-warn").value),
+        text_color_rgb565: rgb888To565(document.getElementById("col-text").value),
+        panel_color_rgb565: loadedPanelColor,
+        rpm_max: parseInt(document.getElementById("rpm-max").value, 10) || 8000,
+        rpm_shift: parseInt(document.getElementById("rpm-shift").value, 10) || 6800,
+        egt_alarm_c: parseInt(document.getElementById("egt-limit").value, 10) || 850,
+        egt_hysteresis_c: loadedEgtHyst,
+        brightness_pct: parseInt(document.getElementById("brightness").value, 10) || 85,
+        demo_mode: document.getElementById("demo-mode").checked,
+        can_base_id: canBaseId,
+        slots,
+        params: sanitizedParams,
+        log_enabled: document.getElementById("log-enabled").checked,
+        log_pre_sec: Math.max(1, Math.min(120, parseInt(document.getElementById("log-pre-sec").value, 10) || 10)),
+        log_post_sec: Math.max(1, Math.min(120, parseInt(document.getElementById("log-post-sec").value, 10) || 10)),
+        log_interval_ms: parseInt(document.getElementById("log-interval").value, 10) || 100,
+        log_trigger_mode: document.getElementById("log-trigger-mode").value || "egt_alarm",
+        log_trigger_param: document.getElementById("log-trigger-param").value || "egt",
+        log_trigger_threshold: parseFloat(document.getElementById("log-trigger-threshold").value) || 0,
+        display_design: currentDesign,
+        gear_mode: document.getElementById("gear-mode").value || "auto",
+        emu_base_id: emuBaseId,
+        gear_count: Math.max(4, Math.min(6, parseInt(document.getElementById("gear-count").value, 10) || 6)),
+        final_drive: Number.isFinite(finalDrive) ? Math.max(1.5, Math.min(8.0, finalDrive)) : 3.91,
+        tire_circ_m: Number.isFinite(tireCirc) ? Math.max(1.0, Math.min(3.5, tireCirc)) : 1.98,
+        gear_ratios: gearRatios,
+        gear_tol_pct: Math.max(5, Math.min(35, parseInt(document.getElementById("gear-tol").value, 10) || 18)),
+        wifi_enabled: document.getElementById("wifi-enabled").checked,
+        ble_pin: blePinValue()
+      };
+
+      try {
+        const res = await apiFetch("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          currentParams = sanitizedParams.map(p => ({ ...p }));
+          configLoadedFromDevice = true;
+          renderWarnList();
+          try { localStorage.setItem(CFG_CACHE_KEY, JSON.stringify({ ...payload, params: sanitizedParams })); } catch (_) {}
+          buildSlotSelectors(slots);
+          buildLogTriggerParams(payload.log_trigger_param);
+          renderParamsList();
+          markDirty(false);
+          refreshLogsStatus();
+          showToast("Zapisano ustawienia na ekranie!");
+        } else {
+          showToast("Błąd zapisu konfiguracji!", true);
+        }
+      } catch (_) {
+        showToast("Błąd połączenia z urządzeniem!", true);
+      }
+    }
+
+    async function saveOdometer() {
+      const km = parseFloat(document.getElementById("odo-input").value);
+      if (isNaN(km) || km < 0) return;
+      const dm = Math.round(km * 10000);
+      try {
+        const res = await apiFetch("/api/odometer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ odometer_dm: dm, reset_trip: false })
+        });
+        if (res.ok) showToast("Przebieg zapisany!");
+        else showToast("Błąd zapisu przebiegu!", true);
+      } catch (_) {
+        showToast("Błąd połączenia z urządzeniem!", true);
+      }
+    }
+
+    async function resetTrip() {
+      try {
+        const res = await apiFetch("/api/odometer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ odometer_dm: null, reset_trip: true })
+        });
+        if (res.ok) showToast("Licznik dzienny TRIP wyzerowany!");
+        else showToast("Błąd zerowania TRIP!", true);
+      } catch (_) {
+        showToast("Błąd połączenia z urządzeniem!", true);
+      }
+    }
+
+    function closeWebSocket() {
+      clearTimeout(wsRetryTimer);
+      wsRetryTimer = null;
+      if (activeWs) {
+        activeWs.onopen = null;
+        activeWs.onclose = null;
+        activeWs.onmessage = null;
+        try { activeWs.close(); } catch (_) {}
+        activeWs = null;
+      }
+    }
+
+    function connectWebSocket() {
+      closeWebSocket();
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = USE_HTTP ? new WebSocket(`${proto}//${location.host}/ws`) : new BleTelemetrySocket();
+      activeWs = ws;
+      const badge = document.getElementById("ws-status");
+
+      ws.onopen = () => {
+        badge.textContent = USE_HTTP ? "WS Online" : "Bluetooth";
+        badge.className = "badge online";
+        lastWsRxMs = Date.now();
+        if (!configLoadedFromDevice) {
+          loadInitialConfig();
+        }
+      };
+      ws.onclose = () => {
+        if (activeWs === ws) activeWs = null;
+        badge.textContent = USE_HTTP ? "Ponawiam..." : "Rozłączono";
+        badge.className = "badge warn";
+        if (!isPageUnloading && wsActiveRecording && wsActiveSamples.length > 0) {
+          flushPowerLossLog("Rozłączenie w trakcie alarmu");
+        }
+        clearTimeout(wsRetryTimer);
+        wsRetryTimer = setTimeout(connectWebSocket, 1500);
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const d = JSON.parse(ev.data);
+          lastWsRxMs = Date.now();
+          lastTelemetry = d;
+          updateWarnLive(d);
+          document.getElementById("t-rpm").textContent = Math.round(d.rpm);
+          document.getElementById("t-spd").textContent = Math.round(d.speed_kph);
+          document.getElementById("t-gear").textContent = formatGearLabel(d.gear);
+          document.getElementById("t-egt").textContent = Math.round(d.egt_max_c);
+          document.getElementById("t-odo").textContent = d.odometer_km.toFixed(1);
+          const rpmMax = parseInt(document.getElementById("rpm-max").value, 10) || 8000;
+          const rpmPct = Math.max(0, Math.min(100, (d.rpm / rpmMax) * 100));
+          document.getElementById("t-rpm-bar").style.width = rpmPct.toFixed(1) + "%";
+
+          const busBadge = document.getElementById("bus-status");
+          if (d.can_online) {
+            busBadge.textContent = "CAN 500K";
+            busBadge.className = "badge online";
+          } else if (document.getElementById("demo-mode").checked) {
+            busBadge.textContent = "DEMO";
+            busBadge.className = "badge demo";
+          } else {
+            busBadge.textContent = "BRAK CAN";
+            busBadge.className = "badge";
+          }
+
+          if (Array.isArray(d.param_values)) {
+            for (let i = 0; i < currentParams.length; i++) {
+              const p = currentParams[i];
+              if (p._unsaved) continue;
+              const el = document.getElementById("p-live-" + i);
+              if (el && i < d.param_values.length) {
+                el.textContent = formatParamValue(d.param_values[i], p);
+              }
+            }
+            for (let s = 0; s < 6; s++) {
+              const pIdx = currentParams.findIndex(x => x.id === currentSlots[s]);
+              const mEl = document.getElementById("mval-" + s);
+              if (mEl && pIdx >= 0 && !currentParams[pIdx]._unsaved && pIdx < d.param_values.length) {
+                mEl.textContent = formatParamValue(d.param_values[pIdx], currentParams[pIdx], false);
+              } else if (mEl) {
+                mEl.textContent = "--";
+              }
+            }
+          }
+
+          handleWsLoggerTelemetry(d);
+
+          const banner = document.getElementById("egt-alarm-banner");
+          if (d.egt_alarm) {
+            banner.style.display = "block";
+            document.getElementById("alarm-egt-val").textContent = Math.round(d.egt_max_c);
+            triggerPhoneEgtAlarm();
+          } else {
+            banner.style.display = "none";
+          }
+        } catch (_) {}
+      };
+    }
+
+    async function installPwa() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      document.getElementById("pwa-install-btn").style.display = "none";
+    }
+
+    window.addEventListener("beforeinstallprompt", (ev) => {
+      ev.preventDefault();
+      deferredInstallPrompt = ev;
+      document.getElementById("pwa-install-btn").style.display = "block";
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      document.getElementById("pwa-install-btn").style.display = "none";
+    });
+    window.addEventListener("pagehide", () => { isPageUnloading = true; closeWebSocket(); });
+    window.addEventListener("beforeunload", () => { isPageUnloading = true; closeWebSocket(); });
+    window.addEventListener("pageshow", () => {
+      isPageUnloading = false;
+      if (!activeWs || activeWs.readyState > 1) connectWebSocket();
+    });
+
+    function buildLogTriggerParams(selectedId) {
+      const sel = document.getElementById("log-trigger-param");
+      if (!sel) return;
+      const keepId = selectedId || sel.value || "egt";
+      sel.innerHTML = "";
+      currentParams.forEach(p => {
+        const o = document.createElement("option");
+        o.value = p.id;
+        o.textContent = (p.name || p.label) + (p.unit ? ` (${p.unit})` : "");
+        if (p.id === keepId) o.selected = true;
+        sel.appendChild(o);
+      });
+    }
+
+    function onLogTriggerModeChange() {
+      const mode = document.getElementById("log-trigger-mode").value;
+      const showParam = (mode === "param_above" || mode === "param_below");
+      document.getElementById("log-param-row").style.display = showParam ? "grid" : "none";
+    }
+
+    function formatBytesKb(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      return (bytes / 1024).toFixed(1) + " KB";
+    }
+
+    async function refreshLogsStatus() {
+      try {
+        const res = await apiFetch("/api/logs", { cache: "no-store" });
+        if (!res.ok) return;
+        const st = await res.json();
+
+        const badge = document.getElementById("log-state-badge");
+        const dot = document.getElementById("log-tab-dot");
+        isRecordingLogs = (st.state === "recording_alarm" || st.state === "recording_post");
+        dot.classList.toggle("on", isRecordingLogs);
+
+        if (st.state === "disabled") {
+          badge.textContent = "Wyłączone";
+          badge.className = "badge";
+        } else if (st.state === "recording_alarm") {
+          badge.textContent = "🔴 NAGRYWANIE ALARMU";
+          badge.className = "badge warn";
+        } else if (st.state === "recording_post") {
+          badge.textContent = "⏱️ Nagrywanie POST";
+          badge.className = "badge demo";
+        } else {
+          badge.textContent = "Gotowy (Pre-bufor)";
+          badge.className = "badge online";
+        }
+
+        const usedKb = (st.used_bytes / 1024).toFixed(1);
+        const maxKb = Math.round(st.max_bytes / 1024);
+        const pct = Math.min(100, (st.used_bytes / Math.max(1, st.max_bytes)) * 100);
+        document.getElementById("log-mem-bar").style.width = pct.toFixed(1) + "%";
+        document.getElementById("log-mem-text").textContent = `Pamięć: ${usedKb} KB / ${maxKb} KB (4 MB)`;
+
+        const liveInfo = document.getElementById("log-live-info");
+        if (isRecordingLogs) {
+          liveInfo.textContent = `Nagrywam: ${st.active_samples} prób. (${formatBytesKb(st.active_bytes)})`;
+        } else if (st.enabled) {
+          liveInfo.textContent = `Bufor pre: ${st.pre_buffer_samples} prób.`;
+        } else {
+          liveInfo.textContent = "Rejestrator wyłączony";
+        }
+
+        const list = document.getElementById("logs-file-list");
+        if (!Array.isArray(st.files) || st.files.length === 0) {
+          list.innerHTML = '<div class="hint" style="text-align:center;padding:8px 0;">Brak zapisanych plików logów.</div>';
+          return;
+        }
+        list.innerHTML = st.files.map(f => {
+          return `<div class="log-file-item">` +
+            `<div class="log-file-top">` +
+              `<span class="log-file-name">${esc(f.filename)}</span>` +
+              `<span class="tag">${esc(f.reason)}</span>` +
+            `</div>` +
+            `<div class="log-file-meta">` +
+              `Czas: <b>${f.duration_s.toFixed(1)} s</b> · Próbki: <b>${f.samples_count}</b> · ` +
+              `Max EGT: <b>${Math.round(f.peak_egt_c)} °C</b> · Max RPM: <b>${Math.round(f.peak_rpm)}</b> · ` +
+              `Rozmiar: <b>${formatBytesKb(f.size_bytes)}</b>` +
+            `</div>` +
+            `<div class="log-file-actions">` +
+              `<a class="dl-btn" href="/api/logs/download?id=${f.id}" download="${esc(f.filename)}">⬇️ Pobierz CSV</a>` +
+              `<button type="button" class="danger compact" onclick="logAction('delete', ${f.id})">Usuń</button>` +
+            `</div>` +
+          `</div>`;
+        }).join("");
+      } catch (_) {}
+    }
+
+    async function logAction(action, id = null) {
+      if (action === "clear" && !confirm("Usunąć wszystkie zapisane pliki logów z pamięci?")) return;
+      if (action === "trigger" && !document.getElementById("log-enabled").checked) {
+        showToast("Najpierw włącz logowanie i zapisz ustawienia!", true);
+        return;
+      }
+      try {
+        const res = await apiFetch("/api/logs/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, id })
+        });
+        if (res.ok) {
+          if (action === "trigger") showToast("Rozpoczęto zapis logu (z buforem pre)!");
+          else if (action === "stop") showToast("Zatrzymano i zapisano plik logu!");
+          else if (action === "delete") showToast("Usunięto plik logu.");
+          else if (action === "clear") showToast("Wyczyszczono pamięć logów.");
+          setTimeout(refreshLogsStatus, 250);
+        } else {
+          showToast("Błąd operacji na logach!", true);
+        }
+      } catch (_) {
+        showToast("Błąd połączenia z urządzeniem!", true);
+      }
+    }
+
+    function loadBrowserLogPrefs() {
+      try {
+        const autoDl = localStorage.getItem(AUTO_DL_KEY);
+        document.getElementById("log-auto-dl").checked = (autoDl === null ? true : autoDl === "1");
+        const pwrGuard = localStorage.getItem(POWERLOSS_KEY);
+        document.getElementById("log-powerloss-guard").checked = (pwrGuard === null ? true : pwrGuard === "1");
+      } catch (_) {}
+    }
+
+    function saveBrowserLogPrefs() {
+      try {
+        localStorage.setItem(AUTO_DL_KEY, document.getElementById("log-auto-dl").checked ? "1" : "0");
+        localStorage.setItem(POWERLOSS_KEY, document.getElementById("log-powerloss-guard").checked ? "1" : "0");
+      } catch (_) {}
+    }
+
+    function openLogsDb() {
+      return new Promise((resolve) => {
+        if (!window.indexedDB) { resolve(null); return; }
+        try {
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+              db.createObjectStore(IDB_STORE, { keyPath: "key" });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    }
+
+    async function idbGetAllLogs() {
+      const db = await openLogsDb();
+      if (!db) return [];
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(IDB_STORE, "readonly");
+          const req = tx.objectStore(IDB_STORE).getAll();
+          req.onsuccess = () => {
+            const list = Array.isArray(req.result) ? req.result : [];
+            list.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+            resolve(list);
+          };
+          req.onerror = () => resolve([]);
+        } catch (_) { resolve([]); }
+      });
+    }
+
+    async function idbPutLog(entry) {
+      const db = await openLogsDb();
+      if (!db) return;
+      const existing = await idbGetAllLogs();
+      // Oldest first for 4 MB eviction
+      const oldestFirst = [...existing].filter(x => x.key !== entry.key).reverse();
+      let total = existing.reduce((acc, x) => acc + (x.key === entry.key ? 0 : (x.size_bytes || 0)), 0) + (entry.size_bytes || 0);
+      const toDelete = [];
+      for (const old of oldestFirst) {
+        if (total <= IDB_MAX_BYTES) break;
+        toDelete.push(old.key);
+        total -= (old.size_bytes || 0);
+      }
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          const store = tx.objectStore(IDB_STORE);
+          toDelete.forEach(k => store.delete(k));
+          store.put(entry);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_) { resolve(); }
+      });
+      renderLocalLogs();
+    }
+
+    async function deleteLocalLog(key) {
+      const db = await openLogsDb();
+      if (!db) return;
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).delete(key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_) { resolve(); }
+      });
+      renderLocalLogs();
+    }
+
+    async function clearLocalLogs() {
+      if (!confirm("Usunąć wszystkie lokalne kopie logów zapisane w tej przeglądarce?")) return;
+      const db = await openLogsDb();
+      if (!db) return;
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_) { resolve(); }
+      });
+      renderLocalLogs();
+      showToast("Wyczyszczono lokalne archiwum przeglądarki.");
+    }
+
+    async function downloadLocalLog(key) {
+      const list = await idbGetAllLogs();
+      const item = list.find(x => x.key === key);
+      if (item && item.csv) {
+        triggerBrowserDownload(item.filename, item.csv);
+      }
+    }
+
+    async function renderLocalLogs() {
+      const container = document.getElementById("local-logs-list");
+      if (!container) return;
+      const list = await idbGetAllLogs();
+      if (!list.length) {
+        container.innerHTML = '<div class="hint" style="text-align:center;padding:8px 0;">Brak lokalnych kopii zapasowych.</div>';
+        return;
+      }
+      container.innerHTML = list.map(f => {
+        const dt = new Date(f.created_at || Date.now()).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        const badgeCls = f.powerloss ? "tag" : "tag custom";
+        const badgeStyle = f.powerloss ? "background:rgba(245,158,11,0.2);color:#fbbf24;" : "";
+        return `<div class="log-file-item">` +
+          `<div class="log-file-top">` +
+            `<span class="log-file-name">${esc(f.filename)}</span>` +
+            `<span class="${badgeCls}" style="${badgeStyle}">${esc(f.reason || "Kopia")} · ${esc(dt)}</span>` +
+          `</div>` +
+          `<div class="log-file-meta">` +
+            `Czas: <b>${(f.duration_s || 0).toFixed(1)} s</b> · Próbki: <b>${f.samples_count || 0}</b> · ` +
+            `Max EGT: <b>${Math.round(f.peak_egt_c || 0)} °C</b> · Max RPM: <b>${Math.round(f.peak_rpm || 0)}</b> · ` +
+            `Rozmiar: <b>${formatBytesKb(f.size_bytes || 0)}</b>` +
+          `</div>` +
+          `<div class="log-file-actions">` +
+            `<button type="button" class="compact" style="flex:1;" onclick="downloadLocalLog('${esc(f.key)}')">⬇️ Pobierz CSV</button>` +
+            `<button type="button" class="danger compact" onclick="deleteLocalLog('${esc(f.key)}')">Usuń</button>` +
+          `</div>` +
+        `</div>`;
+      }).join("");
+    }
+
+    function triggerBrowserDownload(filename, csvText) {
+      try {
+        const blob = new Blob([csvText], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          if (a.parentNode) a.parentNode.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 1500);
+      } catch (_) {}
+    }
+
+    function sanitizeCsvHdr(s) {
+      return String(s || "").replace(/[,\r\n"]/g, "_");
+    }
+
+    function buildCsvFromWsSamples(samples, triggerTs) {
+      const hdrCols = ["time_rel_s", "phase", "rpm", "speed_kph", "egt_c", "odometer_km", "egt_alarm"];
+      currentParams.forEach(p => {
+        const idClean = sanitizeCsvHdr(p.id);
+        const unitClean = sanitizeCsvHdr((p.unit || "").trim());
+        hdrCols.push(unitClean ? `${idClean}[${unitClean}]` : idClean);
+      });
+      const lines = [hdrCols.join(",")];
+      let peakEgt = 0;
+      let peakRpm = 0;
+      for (const s of samples) {
+        if (s.egt > peakEgt) peakEgt = s.egt;
+        if (s.rpm > peakRpm) peakRpm = s.rpm;
+        const relS = ((s.ts - triggerTs) / 1000).toFixed(2);
+        const row = [
+          relS,
+          s.phase || "REC",
+          Math.round(s.rpm),
+          Math.round(s.speed),
+          s.egt.toFixed(1),
+          s.odo.toFixed(2),
+          s.alarm ? "1" : "0"
+        ];
+        for (let i = 0; i < currentParams.length; i++) {
+          const v = (i < s.params.length && Number.isFinite(s.params[i])) ? s.params[i] : 0;
+          const dec = Math.max(0, Math.min(2, currentParams[i].decimals || 0));
+          row.push(v.toFixed(dec));
+        }
+        lines.push(row.join(","));
+      }
+      const csv = lines.join("\n") + "\n";
+      const durS = samples.length >= 2 ? Math.max(0, (samples[samples.length - 1].ts - samples[0].ts) / 1000) : 0;
+      return { csv, duration_s: durS, peak_egt_c: peakEgt, peak_rpm: peakRpm };
+    }
+
+    async function archiveAndMaybeAutoDownload(logId) {
+      try {
+        const [stRes, csvRes] = await Promise.all([
+          apiFetch("/api/logs", { cache: "no-store" }),
+          apiFetch(`/api/logs/download?id=${logId}`, { cache: "no-store" })
+        ]);
+        if (!csvRes.ok) return;
+        const csvText = await csvRes.text();
+        let meta = null;
+        if (stRes.ok) {
+          const st = await stRes.json();
+          if (Array.isArray(st.files)) meta = st.files.find(f => f.id === logId);
+        }
+        const filename = meta ? meta.filename : `udash_log_${String(logId).padStart(4, "0")}.csv`;
+        await idbPutLog({
+          key: "dev_" + logId,
+          filename,
+          reason: meta ? meta.reason : "Alarm",
+          created_at: Date.now(),
+          duration_s: meta ? meta.duration_s : 0,
+          samples_count: meta ? meta.samples_count : 0,
+          peak_egt_c: meta ? meta.peak_egt_c : 0,
+          peak_rpm: meta ? meta.peak_rpm : 0,
+          size_bytes: csvText.length,
+          powerloss: false,
+          csv: csvText
+        });
+        if (document.getElementById("log-auto-dl").checked) {
+          triggerBrowserDownload(filename, csvText);
+          showToast(`⚡ Pobrano log: ${filename}`);
+        }
+      } catch (_) {}
+    }
+
+    function flushPowerLossLog(reasonText) {
+      if (!wsActiveRecording || wsActiveSamples.length === 0) return;
+      const samples = wsActiveSamples;
+      const trigTs = wsTriggerTs;
+      wsActiveRecording = false;
+      wsActiveSamples = [];
+      wsPreBuffer = [];
+
+      if (!document.getElementById("log-powerloss-guard").checked) return;
+      const built = buildCsvFromWsSamples(samples, trigTs);
+      const now = new Date();
+      const stamp = now.toISOString().replace(/[-:T]/g, "").slice(0, 15);
+      const filename = `udash_POWERLOSS_${stamp}.csv`;
+
+      idbPutLog({
+        key: "pwr_" + Date.now(),
+        filename,
+        reason: reasonText || "Utrata zasilania",
+        created_at: Date.now(),
+        duration_s: built.duration_s,
+        samples_count: samples.length,
+        peak_egt_c: built.peak_egt_c,
+        peak_rpm: built.peak_rpm,
+        size_bytes: built.csv.length,
+        powerloss: true,
+        csv: built.csv
+      });
+      triggerBrowserDownload(filename, built.csv);
+      showToast("🛡️ Zanik zasilania w alarmie — zapisano awaryjny CSV!", true);
+    }
+
+    function handleWsLoggerTelemetry(d) {
+      const nowMs = Date.now();
+      const logEnabled = document.getElementById("log-enabled").checked;
+      const preSec = Math.max(1, Math.min(120, parseInt(document.getElementById("log-pre-sec").value, 10) || 10));
+
+      isRecordingLogs = !!d.log_recording;
+      const dot = document.getElementById("log-tab-dot");
+      if (dot) dot.classList.toggle("on", isRecordingLogs);
+
+      if (typeof d.latest_log_id === "number") {
+        if (lastHandledLogId === null || d.latest_log_id === 0) {
+          lastHandledLogId = d.latest_log_id;
+        } else if (d.latest_log_id !== lastHandledLogId) {
+          lastHandledLogId = d.latest_log_id;
+          wsActiveRecording = false;
+          wsActiveSamples = [];
+          archiveAndMaybeAutoDownload(d.latest_log_id);
+          refreshLogsStatus();
+        }
+      }
+
+      if (!logEnabled) {
+        wsActiveRecording = false;
+        wsActiveSamples = [];
+        wsPreBuffer = [];
+        return;
+      }
+
+      const sample = {
+        ts: nowMs,
+        rpm: Number(d.rpm) || 0,
+        speed: Number(d.speed_kph) || 0,
+        egt: Number(d.egt_max_c) || 0,
+        odo: Number(d.odometer_km) || 0,
+        alarm: !!d.egt_alarm,
+        params: Array.isArray(d.param_values) ? d.param_values.slice(0, currentParams.length) : []
+      };
+
+      const recNow = !!(d.log_recording || d.egt_alarm);
+      if (recNow && !wsActiveRecording) {
+        wsActiveRecording = true;
+        wsTriggerTs = nowMs;
+        wsActiveSamples = wsPreBuffer.map(s => ({ ...s, phase: "PRE" }));
+        wsPreBuffer = [];
+        wsActiveSamples.push({ ...sample, phase: d.egt_alarm ? "ALARM" : "REC" });
+      } else if (wsActiveRecording && recNow) {
+        if (wsActiveSamples.length < 15000) {
+          wsActiveSamples.push({ ...sample, phase: d.egt_alarm ? "ALARM" : "POST" });
+        }
+      } else if (wsActiveRecording && !recNow) {
+        wsActiveRecording = false;
+        wsActiveSamples = [];
+      } else {
+        wsPreBuffer.push(sample);
+        const cutoff = nowMs - preSec * 1000;
+        while (wsPreBuffer.length > 2000 || (wsPreBuffer.length > 0 && wsPreBuffer[0].ts < cutoff)) {
+          wsPreBuffer.shift();
+        }
+      }
+    }
+
+    if (USE_HTTP && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    loadBrowserLogPrefs();
+    onGearModeChange();
+    onGearCountChange();
+    buildLogTriggerParams("egt");
+    loadInitialConfig();
+    connectWebSocket();
+    if (USE_HTTP) {
+      refreshLogsStatus();
+      document.getElementById("restart-btn").style.display = "none";
+    } else {
+      Ble.setUi("offline");
+      bleAutoReconnect();
+    }
+    renderLocalLogs();
+    setInterval(() => {
+      if (wsActiveRecording && wsActiveSamples.length > 0 && lastWsRxMs > 0 && (Date.now() - lastWsRxMs) > 1800) {
+        flushPowerLossLog("Zanik zasilania / brak WS");
+      }
+    }, 500);
+    setInterval(() => {
+      if ((currentTab === "logs" || isRecordingLogs) && (USE_HTTP || Ble.connected)) {
+        refreshLogsStatus();
+      }
+    }, 2000);
+  </script>
+</body>
+</html>

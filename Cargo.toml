@@ -1,0 +1,29 @@
+[package]
+name = "uadash-rs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+description = "Optimized single-screen CAN dashboard for Waveshare ESP32-S3-Touch-LCD-7 (rusEFI uaDASH port)"
+
+[dependencies]
+anyhow = "1.0"
+log = { version = "0.4", default-features = false }
+esp-idf-svc = { version = "0.51", default-features = false, features = ["binstart", "std"] }
+esp-idf-hal = { version = "0.45", default-features = false }
+esp-idf-sys = { version = "0.36", default-features = false }
+embedded-graphics = "0.8"
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "1.0", default-features = false, features = ["alloc"] }
+esp32-nimble = "0.11.1"
+
+[build-dependencies]
+embuild = "0.33"
+
+[profile.release]
+# Official Espressif recommendation for Xtensa LLVM backend: "s" avoids LLVM [2 x float] SLP vectorization ICE and fits hot loops in 32KB ICACHE
+opt-level = "s"
+debug = false
+
+[profile.dev]
+opt-level = "s"
+debug = true
