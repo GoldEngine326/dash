@@ -584,7 +584,7 @@ pub struct DashConfig {
     pub gear_tol_pct: u8,
     /// Start the Wi-Fi SoftAP + web panel (`uDash-S3`). Bluetooth LE is always on.
     /// Turning Wi-Fi off frees the radio for BLE; takes effect after a restart.
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub wifi_enabled: bool,
     /// 6-digit Bluetooth pairing PIN (0..=999999). Takes effect after a restart.
     #[serde(default = "default_ble_pin")]
@@ -790,7 +790,7 @@ impl Default for DashConfig {
             tire_circ_m: default_tire_circ_m(),
             gear_ratios: default_gear_ratios(),
             gear_tol_pct: default_gear_tol_pct(),
-            wifi_enabled: true,
+            wifi_enabled: false,
             ble_pin: default_ble_pin(),
         }
     }

@@ -98,13 +98,10 @@ Połączenie:
 
 Przy kolejnych otwarciach Chrome może połączyć się sam. Jeśli nie, kliknij Połącz jeszcze raz.
 
-## 3. Ustawienia łączności (zakładka Pojazd)
+## 3. Łączność (zakładka Pojazd)
 
-- **Wi-Fi włączone**: odznacz, jeśli korzystasz tylko z Bluetooth. Zwalnia to radio i pamięć.
-- **PIN Bluetooth**: 6 cyfr, `0` wyłącza PIN (każdy w pobliżu mógłby wtedy zmieniać ustawienia).
-- Obie zmiany działają po **ponownym uruchomieniu** wyświetlacza (przycisk w tej samej zakładce). Po zmianie PIN-u usuń parowanie z uDash-S3 w ustawieniach Bluetooth telefonu i połącz się od nowa.
-
-Panel Wi-Fi nadal działa jak wcześniej (sieć `uDash-S3`, http://192.168.71.1) i ma te same menu.
+Aplikacja łączy się z wyświetlaczem **tylko przez Bluetooth**. Zapis ustawień z aplikacji wyłącza Wi-Fi wyświetlacza
+(`wifi_enabled: false`, działa po ponownym uruchomieniu). W zakładce Pojazd zostaje PIN Bluetooth i przycisk restartu.
 
 ## 3b. Jasność z ekranu (suwak)
 
