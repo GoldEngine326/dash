@@ -197,7 +197,7 @@ pub(crate) fn render_frame(
         let col = if f.shift_active || f.gear < 0 {
             th.warn
         } else if f.gear == 0 {
-            rgb888_to_565(75, 235, 145)
+            crate::ui::dim_text(rgb888_to_565(75, 235, 145))
         } else {
             th.accent
         };

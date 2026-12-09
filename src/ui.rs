@@ -707,8 +707,24 @@ pub(crate) fn ink_for(fill: u16) -> u16 {
     if luma565(fill) >= 128 {
         rgb888_to_565(14, 14, 14)
     } else {
-        0xFFFF
+        dim_white()
     }
+}
+
+/// Brightness factor for text and white ink (256 = 100 %), set by `dimmed_cfg`.
+/// Text dims more gently than the rest of the screen so it stays easy to read.
+static TEXT_DIM: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(256);
+
+/// Any fixed text colour at the current brightness.
+#[inline]
+pub(crate) fn dim_text(c: u16) -> u16 {
+    scale_rgb565(c, TEXT_DIM.load(Ordering::Relaxed))
+}
+
+/// White text / ink at the current brightness.
+#[inline]
+pub(crate) fn dim_white() -> u16 {
+    scale_rgb565(0xFFFF, TEXT_DIM.load(Ordering::Relaxed))
 }
 
 impl Theme {
@@ -1405,12 +1421,15 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
 fn dimmed_cfg(cfg: &DashConfig, pct: u8) -> DashConfig {
     let mut c = cfg.clone();
     let pct = pct.clamp(5, 100) as u32;
+    let factor = (pct * 256 / 100).clamp(46, 256); // ~18 % minimum
+    // Text and white ink dim about half as much as the rest (~59 % at the lowest setting)
+    let text_factor = (factor + 256) / 2;
+    TEXT_DIM.store(text_factor, Ordering::Relaxed);
     if pct < 100 {
-        let factor = (pct * 256 / 100).max(46); // ~18 % minimum
         c.bg_color_rgb565 = scale_rgb565(c.bg_color_rgb565, factor);
         c.primary_color_rgb565 = scale_rgb565(c.primary_color_rgb565, factor);
         c.warning_color_rgb565 = scale_rgb565(c.warning_color_rgb565, factor);
-        c.text_color_rgb565 = scale_rgb565(c.text_color_rgb565, factor);
+        c.text_color_rgb565 = scale_rgb565(c.text_color_rgb565, text_factor);
         c.panel_color_rgb565 = scale_rgb565(c.panel_color_rgb565, factor);
     }
     c
@@ -1701,8 +1720,8 @@ fn draw_list_row(
         } else {
             fonts.bg.fill(fb, x0, r.y + 2, LCD_WIDTH - 4 - x0, r.h - 3);
         }
-        let cap_lut = make_alpha_lut(row_bg, if alarm { 0xFFFF } else { lerp_rgb565(th.bg, th.text, 200) });
-        let unit_lut = make_alpha_lut(row_bg, if alarm { 0xFFFF } else { th.dim });
+        let cap_lut = make_alpha_lut(row_bg, if alarm { dim_white() } else { lerp_rgb565(th.bg, th.text, 200) });
+        let unit_lut = make_alpha_lut(row_bg, if alarm { dim_white() } else { th.dim });
         let end = fonts
             .small_bold
             .draw_str_split(fb, r.x as i32, (r.y + 22) as i32, slot.label.as_str(), i32::MAX, &cap_lut, &cap_lut);
@@ -1715,7 +1734,7 @@ fn draw_list_row(
 
     let mut buf = StackStr::<16>::new();
     format_slot_value(&mut buf, slot, scaled_val);
-    let lut = make_alpha_lut(row_bg, if alarm { 0xFFFF } else { th.text });
+    let lut = make_alpha_lut(row_bg, if alarm { dim_white() } else { th.text });
     let font = if fonts.num.measure_str(buf.as_str()) <= r.w as i32 { &fonts.num } else { &fonts.num_md };
     font.draw_str_right_lut(fb, (r.x + r.w) as i32, (r.y + 72) as i32, buf.as_str(), &lut);
 }
@@ -2074,9 +2093,9 @@ fn update_egt_alarm_banner(
     }
 
     let banner_bg = if blink_on { th.warn } else { scale_rgb565(th.warn, 110) };
-    let text_col = if blink_on { 0xFFFF } else { rgb888_to_565(255, 210, 0) };
+    let text_col = if blink_on { dim_white() } else { rgb888_to_565(255, 210, 0) };
     fill_rect(fb, 0, BAND_Y, LCD_WIDTH, BAND_H, banner_bg);
-    let cap_lut = make_alpha_lut(banner_bg, 0xFFFF);
+    let cap_lut = make_alpha_lut(banner_bg, dim_white());
     let text_lut = make_alpha_lut(banner_bg, text_col);
 
     fonts.small.draw_str_lut(fb, 14, (BAND_Y + 17) as i32, "EGT ALARM", &cap_lut);
@@ -2122,7 +2141,7 @@ pub(crate) fn gear_fg_color(gear: i8, cfg: &DashConfig, shift_active: bool) -> u
     if shift_active || gear < 0 {
         cfg.warning_color_rgb565
     } else if gear == 0 {
-        rgb888_to_565(75, 235, 145)
+        dim_text(rgb888_to_565(75, 235, 145))
     } else {
         cfg.text_color_rgb565
     }
