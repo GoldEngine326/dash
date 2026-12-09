@@ -1215,6 +1215,10 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
     let mut cached_cfg: DashConfig = dimmed_cfg(&raw_cfg, applied_pct);
     // Bumped on every config or dimming change: drives full redraws and the backdrop cache key
     let mut render_gen: u32 = 0;
+    // Slider debounce: re-dimming rebuilds every cache (~tens of ms), so while the finger moves
+    // only the panel follows it; the dash is re-dimmed once the value rests for a moment.
+    let mut slider_pct: u8 = applied_pct;
+    let mut slider_changed_us: u64 = 0;
     let mut resolved_slots = resolve_slots(&cached_cfg);
     let mut theme = Theme::from_cfg(&cached_cfg);
     fonts.rebuild_caches(&cached_cfg, &theme);
@@ -1247,7 +1251,12 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
         } else {
             raw_cfg.brightness_pct
         };
-        if cfg_changed || want_pct != applied_pct {
+        if want_pct != slider_pct {
+            slider_pct = want_pct;
+            slider_changed_us = frame_start_us;
+        }
+        let slider_resting = !overlay_open || frame_start_us.wrapping_sub(slider_changed_us) >= 300_000;
+        if cfg_changed || (want_pct != applied_pct && slider_resting) {
             applied_pct = want_pct;
             render_gen = render_gen.wrapping_add(1);
             cached_cfg = dimmed_cfg(&raw_cfg, applied_pct);
