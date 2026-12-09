@@ -20,7 +20,7 @@ pub fn render_preview(design: u8) -> Vec<u16> {
     st.valid = true;
     st.config_gen = 1;
     st.display_design = design;
-    fonts.bg.build(&theme, design, (1, design));
+    fonts.build_backdrop(&theme, design, (1, design));
     fonts.bg.blit_all(&mut fb);
     // Sample values per slot (EGT, CLT, oil P, AFR, boost, VBAT by default)
     let mut vals = [0i32; 6];
@@ -37,6 +37,10 @@ pub fn render_preview(design: u8) -> Vec<u16> {
         smooth_rpm: std::env::var("RPM").ok().and_then(|v| v.parse().ok()).unwrap_or(4850.0), smooth_speed: 128.0, disp_rpm: 4850, disp_speed: 128, peak_speed: 128,
         gear: 3, egt_alarm: false, shift_active: false, shift_flash: false,
     };
+    // BG_ONLY=1 renders just the backdrop (texture picker thumbnails)
+    if std::env::var("BG_ONLY").is_ok() {
+        return fb;
+    }
     let mut cursor = 0usize;
     crate::designs::render_frame(design, &mut fb, &fonts, &theme, &mut st, true, &frame, &mut cursor);
     if crate::designs::has_bottom_band(design) {

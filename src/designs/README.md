@@ -19,6 +19,7 @@ Ten katalog zawiera wszystkie układy graficzne ekranu (`display_design`) dla **
 | `analog_old.rs` | `7` | `Zegary Analogowe (oryginał)` | Tak | Brak | Oryginalne dwa zegary obok siebie (`ArcGauge` przestawiany przez `set_geometry` w `rebuild_caches`), 2 `AduValue` + 4 `AduLinear` |
 | `digital_hud_old.rs` | `8` | `Cyfrowy HUD (oryginał)` | Nie | Tak (ukośny pas i linia cięcia) | Oryginalna rampa RPM „swoosh”, pochylona tablica prędkości, `2x3` `AduLinear` |
 | `racing_gt_old.rs` | `9` | `Wyścigowy GT (oryginał)` | Nie | Tak (panel akcentowy z rastrem kropek) | Oryginalny żółty panel prędkości po lewej + lista kanałów po prawej |
+| `classic_gauges.rs` | `10` | `Zegary klasyczne` | Nie | Tak (tarcze z podziałką i cyframi rysowane w tle) | Dwa zegary wskazówkowe (prędkość, obroty), cyfrowa prędkość i bieg w dolnej przerwie tarcz, 6 kompaktowych kafelków w środku |
 
 Designy `6..9` (`designs::is_original`) zachowują oryginalny wygląd: tło z karbonu, jasnoszare nieaktywne segmenty i akcentowy dolny pasek ODO/TRIP/CAN.
 

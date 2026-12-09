@@ -7,7 +7,7 @@ pub mod touch;
 pub mod ui;
 use std::io::Write;
 fn main() {
-    for d in 0..10u8 {
+    for d in 0..designs::DESIGN_COUNT {
         let fb = ui::render_preview(d);
         let mut out = Vec::with_capacity(fb.len() * 3);
         for px in fb {

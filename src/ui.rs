@@ -1742,6 +1742,15 @@ pub struct DashFonts {
 }
 
 impl DashFonts {
+    /// Builds the backdrop, then lets the layout draw font-based static chrome into it.
+    #[inline(never)]
+    pub(crate) fn build_backdrop(&mut self, th: &Theme, design: u8, key: (u32, u8)) {
+        self.bg.build(th, design, key);
+        let mut buf = core::mem::take(&mut self.bg.buf);
+        crate::designs::decorate_backdrop_text(design, &mut buf, self, th);
+        self.bg.buf = buf;
+    }
+
     #[inline(never)]
     pub fn load() -> Self {
         use crate::designs::analog::{ARC_CY, ARC_RPM_CX, ARC_R_IN, ARC_R_OUT, ARC_SPD_CX, SPD_R_IN, SPD_R_OUT};
@@ -1956,7 +1965,7 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
             fb_state.shift_active = shift_light_active;
             let key = (render_gen, cached_cfg.display_design);
             if fonts.bg.key != key {
-                fonts.bg.build(&theme, cached_cfg.display_design, key);
+                fonts.build_backdrop(&theme, cached_cfg.display_design, key);
             }
             fonts.bg.blit_all(fb);
         }
@@ -2101,6 +2110,8 @@ pub(crate) enum TileKind {
     AduLinear,
     /// Original layouts: caption + big value, framed segmented bar, scale numbers below.
     AduValue,
+    /// Compact card for narrow columns: caption + unit on top, value right-aligned below.
+    Mini,
 }
 
 #[derive(Clone, Copy)]
@@ -2147,6 +2158,7 @@ pub(crate) fn update_tiles(
                 TileKind::Column => draw_column_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
                 TileKind::AduLinear => draw_linear_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
                 TileKind::AduValue => draw_value_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
+                TileKind::Mini => draw_mini_tile(fb, fonts, th, r, slot, val, alarm, redraw_all),
                 TileKind::List => draw_list_row(fb, fonts, th, r, slot, val, alarm, redraw_all),
             }
             if !redraw_all {
@@ -2200,6 +2212,41 @@ pub(crate) fn fill_round_rect(fb: &mut [u16], x: usize, y: usize, w: usize, h: u
 #[inline]
 pub(crate) fn card_color(th: &Theme) -> u16 {
     lerp_rgb565(th.bg, th.text, 22)
+}
+
+/// Compact card (Classic gauges centre column).
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn draw_mini_tile(
+    fb: &mut [u16],
+    fonts: &DashFonts,
+    th: &Theme,
+    r: TileRect,
+    slot: &ResolvedSlot,
+    scaled_val: i32,
+    alarm: bool,
+    full: bool,
+) {
+    let base = card_color(th);
+    let card = if alarm { lerp_rgb565(base, th.warn, 90) } else { base };
+    if full {
+        fonts.bg.fill(fb, r.x, r.y, r.w, r.h);
+        fill_round_rect(fb, r.x, r.y, r.w, r.h, 8, card);
+        let cap_lut = make_alpha_lut(card, if alarm { dim_white() } else { lerp_rgb565(card, th.text, 190) });
+        let unit_lut = make_alpha_lut(card, if alarm { dim_white() } else { th.dim });
+        fonts.small_bold.draw_str_lut(fb, (r.x + 8) as i32, (r.y + 19) as i32, slot.label.as_str(), &cap_lut);
+        let cap_w = fonts.small_bold.measure_str(slot.label.as_str());
+        let unit_w = fonts.small.measure_str(slot.unit.as_str());
+        if cap_w + unit_w + 22 <= r.w as i32 {
+            fonts.small.draw_str_right_lut(fb, (r.x + r.w - 7) as i32, (r.y + 19) as i32, slot.unit.as_str(), &unit_lut);
+        }
+    } else {
+        fill_rect(fb, r.x + 4, r.y + 24, r.w - 8, r.h - 27, card);
+    }
+    let mut buf = StackStr::<16>::new();
+    format_slot_value(&mut buf, slot, scaled_val);
+    let lut = make_alpha_lut(card, if alarm { dim_white() } else { th.text });
+    fonts.num_md.draw_str_right_lut(fb, (r.x + r.w - 7) as i32, (r.y + r.h - 7) as i32, buf.as_str(), &lut);
 }
 
 /// uDash card tile: rounded card, accent stripe on the left, caption + unit on top,
