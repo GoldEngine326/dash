@@ -695,6 +695,8 @@ pub(crate) struct Theme {
     pub(crate) rpm_grad: bool,
     pub(crate) rpm_lo: u16,
     pub(crate) rpm_hi: u16,
+    /// `DashConfig::bg_style`
+    pub(crate) bg_style: u8,
 }
 
 #[inline]
@@ -756,6 +758,7 @@ impl Theme {
             rpm_grad: cfg.rpm_gradient,
             rpm_lo: cfg.rpm_color_lo_rgb565,
             rpm_hi: cfg.rpm_color_hi_rgb565,
+            bg_style: cfg.bg_style,
         }
     }
 
@@ -792,26 +795,135 @@ impl Backdrop {
 
     #[inline(never)]
     fn build(&mut self, th: &Theme, design: u8, key: (u32, u8)) {
-        if crate::designs::is_original(design) {
-            // 2x2 twill: 4 px fibre bundles alternating horizontal / vertical, brightness ramps across each bundle
-            const RAMP: [u8; 4] = [0, 9, 14, 6];
-            for ty in 0..BG_PERIOD {
-                for x in 0..LCD_WIDTH {
-                    let horiz = (((x >> 2) ^ (ty >> 2)) & 1) == 0;
-                    let t = if horiz { RAMP[ty & 3] } else { RAMP[x & 3] };
-                    self.buf[ty * LCD_WIDTH + x] = lerp_rgb565(th.bg, 0xFFFF, t);
-                }
-            }
-            for y in BG_PERIOD..LCD_HEIGHT {
-                let src = (y % BG_PERIOD) * LCD_WIDTH;
-                self.buf.copy_within(src..src + LCD_WIDTH, y * LCD_WIDTH);
-            }
-        } else {
-            // Flat background (no texture)
-            self.buf.fill(th.bg);
+        let style = match th.bg_style {
+            0 if crate::designs::is_original(design) => 2,
+            0 => 1,
+            s => s,
+        };
+        match style {
+            2 => self.carbon(th.bg),
+            3..=5 => self.periodic_relief(th.bg, style),
+            6 => self.tunnel(th.bg),
+            _ => self.buf.fill(th.bg),
         }
         crate::designs::decorate_backdrop(design, &mut self.buf, th);
         self.key = key;
+    }
+
+    /// 2x2 twill: 4 px fibre bundles alternating horizontal / vertical (original layouts).
+    #[inline(never)]
+    fn carbon(&mut self, bg: u16) {
+        const RAMP: [u8; 4] = [0, 9, 14, 6];
+        for ty in 0..BG_PERIOD {
+            for x in 0..LCD_WIDTH {
+                let horiz = (((x >> 2) ^ (ty >> 2)) & 1) == 0;
+                let t = if horiz { RAMP[ty & 3] } else { RAMP[x & 3] };
+                self.buf[ty * LCD_WIDTH + x] = lerp_rgb565(bg, 0xFFFF, t);
+            }
+        }
+        for y in BG_PERIOD..LCD_HEIGHT {
+            let src = (y % BG_PERIOD) * LCD_WIDTH;
+            self.buf.copy_within(src..src + LCD_WIDTH, y * LCD_WIDTH);
+        }
+    }
+
+    /// Embossed textures lit from the top-left, computed once per tile period and repeated
+    /// (built only on config changes, never per frame). Signed shade: + highlight, - shadow.
+    #[inline(never)]
+    fn periodic_relief(&mut self, bg: u16, style: u8) {
+        let (pw, ph) = match style {
+            3 => (28usize, 48usize), // honeycomb: inradius 7 px, rows 12 px apart
+            4 => (10, 10),           // perforated metal
+            _ => (24, 24),           // diamond plate
+        };
+        // Light from the top-left (unit vector pointing towards the light)
+        let (lx, ly) = (-0.7071f32, -0.7071f32);
+        for ty in 0..ph {
+            for tx in 0..pw {
+                let (x, y) = (tx as f32 + 0.5, ty as f32 + 0.5);
+                let shade: f32 = match style {
+                    3 => hex_shade(x, y, lx, ly),
+                    4 => {
+                        // round hole: inner wall facing the light is in shadow, the far wall lit
+                        let (dx, dy) = (x - 5.0, y - 5.0);
+                        let d2 = dx * dx + dy * dy;
+                        if d2 < 9.0 {
+                            let d = d2.sqrt().max(0.01);
+                            let wall = (dx * lx + dy * ly) / d; // >0 = wall nearer the light
+                            -0.55 - 0.45 * wall * (d / 3.0)
+                        } else if d2 < 12.25 {
+                            0.25 // rim catches the light
+                        } else {
+                            0.0
+                        }
+                    }
+                    _ => diamond_shade(x, y, lx, ly),
+                };
+                let c = if shade >= 0.0 {
+                    lerp_rgb565(bg, 0xFFFF, (shade * 34.0) as u8)
+                } else {
+                    lerp_rgb565(bg, 0x0000, (-shade * 150.0) as u8)
+                };
+                self.buf[ty * LCD_WIDTH + tx] = c;
+            }
+            for x in pw..LCD_WIDTH {
+                self.buf[ty * LCD_WIDTH + x] = self.buf[ty * LCD_WIDTH + x % pw];
+            }
+        }
+        for y in ph..LCD_HEIGHT {
+            let src = (y % ph) * LCD_WIDTH;
+            self.buf.copy_within(src..src + LCD_WIDTH, y * LCD_WIDTH);
+        }
+        self.vignette();
+    }
+
+    /// Perspective tunnel: wall grid (frames evenly spaced in depth + lines running towards the
+    /// vanishing point), brighter near the viewer and fading into the distance.
+    #[inline(never)]
+    fn tunnel(&mut self, bg: u16) {
+        const VX: f32 = 400.0;
+        const VY: f32 = 210.0;
+        const HW: f32 = 400.0;
+        for y in 0..LCD_HEIGHT {
+            for x in 0..LCD_WIDTH {
+                let dx = (x as f32 + 0.5 - VX) / HW;
+                let dy = (y as f32 + 0.5 - VY) / HW;
+                let (adx, ady) = (dx.abs(), dy.abs());
+                let m = adx.max(ady).max(1e-3);
+                // Depth frames: z = 1/m, one every 0.5 depth units; distance in screen px
+                let fz = (1.0 / m / 0.5).fract();
+                let d_frame = (0.5 - (fz - 0.5).abs()) * 0.5 * m * m * HW;
+                // Lines along the walls towards the vanishing point, 6 per wall half
+                let w = if ady >= adx { dx / ady } else { dy / adx };
+                let fw = (w * 6.0).fract().abs();
+                let d_line = (0.5 - (fw - 0.5).abs()) / 6.0 * m * HW;
+                // Corner seams
+                let d_seam = (adx - ady).abs() * HW;
+                let d = d_frame.min(d_line).min(d_seam * 0.8);
+                let line = (1.2 - d).clamp(0.0, 1.0);
+                // Near walls (large m) bright, far ones fade; the far end itself is darker
+                let near = (m * 1.6).min(1.0);
+                let base = lerp_rgb565(0x0000, bg, (150.0 + 105.0 * near) as u8);
+                self.buf[y * LCD_WIDTH + x] = lerp_rgb565(base, 0xFFFF, (line * 30.0 * near) as u8);
+            }
+        }
+    }
+
+    /// Soft dark corners so the textured surface looks lit from the centre.
+    #[inline(never)]
+    fn vignette(&mut self) {
+        for y in 0..LCD_HEIGHT {
+            let dy = (y as f32 - 240.0) / 240.0;
+            for x in 0..LCD_WIDTH {
+                let dx = (x as f32 - 400.0) / 400.0;
+                let r2 = dx * dx + dy * dy;
+                if r2 > 0.35 {
+                    let k = ((r2 - 0.35) * 70.0).min(110.0) as u8;
+                    let i = y * LCD_WIDTH + x;
+                    self.buf[i] = lerp_rgb565(self.buf[i], 0x0000, k);
+                }
+            }
+        }
     }
 
     #[inline]
@@ -831,6 +943,83 @@ impl Backdrop {
             fb[o + x..o + x_end].copy_from_slice(&self.buf[o + x..o + x_end]);
         }
     }
+}
+
+/// Honeycomb relief (pointy-top hexes, inradius 7 px, 1 px dark gaps, bevelled edges).
+fn hex_shade(x: f32, y: f32, lx: f32, ly: f32) -> f32 {
+    const A: f32 = 7.0;
+    const ROW: f32 = 12.0;
+    let row = (y / ROW).round() as i32;
+    let mut best = (f32::MAX, 0.0f32, 0.0f32);
+    for r in (row - 1)..=(row + 1) {
+        let off = if r.rem_euclid(2) == 1 { A } else { 0.0 };
+        let col = ((x - off) / (2.0 * A)).round() as i32;
+        for c in (col - 1)..=(col + 1) {
+            let cx = c as f32 * 2.0 * A + off;
+            let cy = r as f32 * ROW;
+            let (dx, dy) = (x - cx, y - cy);
+            let d2 = dx * dx + dy * dy;
+            if d2 < best.0 {
+                best = (d2, dx, dy);
+            }
+        }
+    }
+    let (_, dx, dy) = best;
+    // Distance to the hex edge along the closest of the 6 edge normals
+    let mut h = 0.0f32;
+    let mut n = (1.0f32, 0.0f32);
+    for k in 0..6 {
+        let a = (k as f32) * core::f32::consts::FRAC_PI_3;
+        let (nx, ny) = (a.cos(), a.sin());
+        let p = dx * nx + dy * ny;
+        if p > h {
+            h = p;
+            n = (nx, ny);
+        }
+    }
+    let edge = A - h; // 0 at the hex border
+    if edge < 0.9 {
+        -0.9 // gap between cells
+    } else if edge < 2.6 {
+        // bevel: faces towards the light are bright, away dark
+        let lit = n.0 * lx + n.1 * ly;
+        lit * 0.9
+    } else {
+        0.08 - 0.04 * (dy / A) // flat top, very slightly brighter at the top
+    }
+}
+
+/// Diamond (tread) plate: raised lozenges, alternating / and \ every cell, lit from top-left.
+fn diamond_shade(x: f32, y: f32, lx: f32, ly: f32) -> f32 {
+    let mut shade = 0.0f32;
+    // two lozenges per 24 px cell (checkerboard of orientations)
+    for &(cx, cy, s) in &[(6.0f32, 6.0f32, 1.0f32), (18.0, 18.0, 1.0), (18.0, 6.0, -1.0), (6.0, 18.0, -1.0)] {
+        let (dx, dy) = (x - cx, y - cy);
+        // rotate by +-45 deg into the lozenge frame
+        let u = (dx + s * dy) * 0.7071;
+        let v = (dy - s * dx) * 0.7071;
+        let (a, b) = (6.0f32, 2.4f32);
+        let q = (u / a) * (u / a) + (v / b) * (v / b);
+        if q < 1.0 {
+            // ellipsoid normal (xy part), rotated back to screen space
+            let (nu, nv) = (u / (a * a), v / (b * b));
+            let len = (nu * nu + nv * nv).sqrt().max(1e-3);
+            let (nu, nv) = (nu / len, nv / len);
+            let nx = (nu - s * nv) * 0.7071;
+            let ny = (s * nu + nv) * 0.7071;
+            let slope = q.sqrt();
+            shade = (nx * lx + ny * ly) * slope * 0.95 + 0.12;
+        } else if q < 1.35 {
+            // drop shadow on the lower-right side
+            let (sx, sy) = (dx + 1.2, dy + 1.2);
+            let su = (sx + s * sy) * 0.7071;
+            let sv = (sy - s * sx) * 0.7071;
+            if (su / a) * (su / a) + (sv / b) * (sv / b) < 1.0 {
+                shade = shade.min(-0.35);
+            }
+        }
+    }
+    shade
 }
 
 /// Classic smooth RPM ribbon (continuous gradient, gloss rows, glowing sub-pixel needle tip).

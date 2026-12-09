@@ -4,6 +4,7 @@ pub fn render_preview(design: u8) -> Vec<u16> {
     cfg.display_design = design;
     // RPM_GRADIENT=1 renders with the RPM colour gradient switched on
     cfg.rpm_gradient = std::env::var("RPM_GRADIENT").is_ok();
+    cfg.bg_style = std::env::var("BG_STYLE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     // PRIMARY=RRGGBB overrides the accent colour (e.g. the blue app thumbnails)
     if let Ok(h) = std::env::var("PRIMARY") {
         if let Ok(v) = u32::from_str_radix(h.trim_start_matches('#'), 16) {

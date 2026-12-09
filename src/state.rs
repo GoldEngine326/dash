@@ -532,6 +532,11 @@ pub struct DashConfig {
     /// RPM bar colour at max RPM (RGB565), used when `rpm_gradient` is on
     #[serde(default = "default_rpm_color_hi")]
     pub rpm_color_hi_rgb565: u16,
+    /// Background texture: 0 = layout default (carbon for the original layouts, plain for the
+    /// new ones), 1 = plain, 2 = carbon, 3 = honeycomb, 4 = perforated metal,
+    /// 5 = diamond plate, 6 = 3D tunnel
+    #[serde(default)]
+    pub bg_style: u8,
     /// Maximum RPM scale on bar
     pub rpm_max: u16,
     /// Shift-light activation threshold RPM
@@ -780,6 +785,7 @@ impl Default for DashConfig {
             rpm_gradient: false,
             rpm_color_lo_rgb565: default_rpm_color_lo(),
             rpm_color_hi_rgb565: default_rpm_color_hi(),
+            bg_style: 0,
             rpm_max: 8000,
             rpm_shift: 6800,
             egt_alarm_c: 850,
