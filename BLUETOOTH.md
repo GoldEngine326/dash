@@ -23,11 +23,17 @@ Tak samo jak dotąd (patrz README):
 cargo run --release
 ```
 
-Bez kompilowania możesz też wgrać gotowy plik z ZIP-a, `uDash-RS-bluetooth_app_0x20000.bin` (sama aplikacja, ustawienia i przebieg w pamięci zostają):
+Bez kompilowania możesz też wgrać gotowy plik z wydania na GitHubie, `uDash-firmware_0x10000.bin` (sama aplikacja, ustawienia i przebieg w pamięci zostają):
 
 ```powershell
-espflash write-bin 0x20000 uDash-RS-bluetooth_app_0x20000.bin
+espflash write-bin 0x10000 uDash-firmware_0x10000.bin
 ```
+
+Albo w przeglądarce (Chrome/Edge): https://espressif.github.io/esptool-js/, gniazdo **UART**, Połącz,
+Adres Flash **`0x10000`**, wybierz plik, „Wymaż wszystko” odznaczone, Program, potem RESET.
+
+Adres to **0x10000**, bo `cargo run` (espflash) wgrywa domyślną tablicę partycji espflash: aplikacja `factory` od 0x10000.
+Plik `partitions.csv` nie jest używany przy zwykłym `cargo run`.
 
 Pierwsza kompilacja po zmianie potrwa dłużej, bo ESP-IDF przebuduje się z włączonym Bluetooth.
 Po starcie w logu powinny pojawić się linie:
@@ -55,7 +61,7 @@ Działa tak samo jak w Tuning Sensor:
 
 - Wypchnięcie tagu `vX.Y` (np. `v1.2`) albo opublikowanie wydania na GitHubie uruchamia GitHub Actions
   (`.github/workflows/build-apk.yml`). Akcja buduje **`uDash-latest.apk`** i firmware
-  **`uDash-firmware_0x20000.bin`** i dołącza oba pliki do wydania.
+  **`uDash-firmware_0x10000.bin`** i dołącza oba pliki do wydania.
 - Numer wersji aplikacji bierze się z tagu (`v1.2` → wersja 1.2).
 - Aplikacja przy uruchomieniu (najwyżej co 6 godzin) sprawdza najnowsze wydanie i proponuje
   „Aktualizuj”. Pobiera APK i otwiera instalator Androida. Ręcznie: zakładka **Pojazd** → **Sprawdź aktualizacje**.

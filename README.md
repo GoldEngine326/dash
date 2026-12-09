@@ -8,7 +8,7 @@ Zoptymalizowana wersja dashboardu samochodowego w **Rust (`esp-idf`)** stworzona
 
 Wypchnięcie tagu `vX.Y` (np. `v1.2`) albo opublikowanie wydania na GitHubie uruchamia GitHub Actions
 (`.github/workflows/build-apk.yml`), które budują aplikację na Androida i firmware, a potem dołączają je do wydania
-jako `uDash-latest.apk` i `uDash-firmware_0x20000.bin`. Aplikacja sama sprawdza najnowsze wydanie i proponuje
+jako `uDash-latest.apk` i `uDash-firmware_0x10000.bin`. Aplikacja sama sprawdza najnowsze wydanie i proponuje
 aktualizację. Szczegóły i wymagane sekrety: `BLUETOOTH.md`, sekcja 2a.
 
 ## Główne cechy architektury

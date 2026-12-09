@@ -83,7 +83,7 @@ jobs:
     env:
       # Nadpisuje ścieżki z .cargo/config.toml, które są ustawione pod Windows
       CARGO_BUILD_TARGET_DIR: /home/runner/t
-      ESP_IDF_TOOLS_INSTALL_DIR: global
+      ESP_IDF_TOOLS_INSTALL_DIR: fromenv
     steps:
       - uses: actions/checkout@v4
 
@@ -125,27 +125,30 @@ jobs:
 
       - name: Kompilacja
         run: |
-          # LIBCLANG_PATH ustawia akcja xtensa-toolchain (export espup)
-          echo "LIBCLANG_PATH=$LIBCLANG_PATH"
+          # LIBCLANG_PATH ustawia akcja xtensa-toolchain (export espup).
+          # ESP-IDF z poprzedniego kroku (tryb fromenv: esp-idf-sys nic nie instaluje sam).
+          . "$HOME/.espressif/esp-idf/v5.2.2/export.sh" > /dev/null
+          echo "IDF_PATH=$IDF_PATH LIBCLANG_PATH=$LIBCLANG_PATH"
           cargo build --release
 
-      - name: Obraz aplikacji (adres 0x20000)
+      - name: Obraz aplikacji (adres 0x10000)
         run: |
-          espflash save-image --chip esp32s3 --partition-table partitions.csv \
-            /home/runner/t/xtensa-esp32s3-espidf/release/uadash-rs uDash-firmware_0x20000.bin
-          ls -la uDash-firmware_0x20000.bin
+          # Płytka używa domyślnej tablicy partycji espflash: aplikacja od 0x10000
+          espflash save-image --chip esp32s3 \
+            /home/runner/t/xtensa-esp32s3-espidf/release/uadash-rs uDash-firmware_0x10000.bin
+          ls -la uDash-firmware_0x10000.bin
 
       - uses: actions/upload-artifact@v4
         with:
           name: uDash-firmware
-          path: uDash-firmware_0x20000.bin
+          path: uDash-firmware_0x10000.bin
 
       - name: Dołączenie do wydania
         if: startsWith(github.event.release.tag_name || github.ref_name, 'v')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.release.tag_name || github.ref_name }}
-          files: uDash-firmware_0x20000.bin
+          files: uDash-firmware_0x10000.bin
           draft: false
           prerelease: false
           generate_release_notes: false
