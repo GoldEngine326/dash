@@ -6,7 +6,7 @@
 //! The panel closes after a swipe up, a tap below it, or 5 s without touch; the new brightness
 //! is then saved to NVS like a change from the phone app (`api::apply_config_value`).
 //!
-//! The touch thread runs on Core 0 at low priority and only publishes two atomics
+//! The touch loop runs in the main task on Core 0 and only publishes two atomics
 //! ([`OVERLAY_OPEN`], [`OVERLAY_PCT`]); the Core 1 UI loop draws the panel from them.
 
 use crate::api;
@@ -14,8 +14,6 @@ use crate::board::{set_backlight_pct, LCD_HEIGHT, LCD_WIDTH, PIN_TP_INT};
 use crate::can::now_ms;
 use crate::odometer::StorageManager;
 use crate::state::DashState;
-use esp_idf_svc::hal::cpu::Core;
-use esp_idf_svc::hal::task::thread::ThreadSpawnConfiguration;
 use esp_idf_sys as sys;
 use log::{info, warn};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -140,26 +138,9 @@ enum Drag {
     Ignore,
 }
 
-pub fn start_touch(state: Arc<DashState>, storage: Arc<StorageManager>) {
-    let _ = ThreadSpawnConfiguration {
-        name: Some(b"touch_core0\0"),
-        stack_size: 6144,
-        priority: 5,
-        pin_to_core: Some(Core::Core0),
-        ..Default::default()
-    }
-    .set();
-
-    let spawned = std::thread::Builder::new()
-        .name("touch_core0".into())
-        .stack_size(6144)
-        .spawn(move || run(state, storage));
-    if let Err(e) = spawned {
-        warn!("Touch: failed to start thread: {:?}", e);
-    }
-}
-
-fn run(state: Arc<DashState>, storage: Arc<StorageManager>) {
+/// Polls the touch controller forever (call from a task with a few KB of stack, e.g. `main`).
+/// Returns only when no GT911 answers on I2C.
+pub fn run_touch(state: Arc<DashState>, storage: Arc<StorageManager>) {
     // TP_INT was driven low during reset to pick address 0x5D; release it so GT911 can drive it.
     unsafe {
         sys::gpio_set_direction(PIN_TP_INT, sys::gpio_mode_t_GPIO_MODE_INPUT);

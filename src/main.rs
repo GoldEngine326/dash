@@ -135,9 +135,6 @@ fn main() {
         })
         .expect("Failed to spawn Logger task");
 
-    // 4b. Touch panel (GT911): pull down from the top edge for the brightness slider
-    touch::start_touch(Arc::clone(&state), Arc::clone(&storage));
-
     // 5. Start Wi-Fi SoftAP + HTTP Config UI + WebSocket EGT Alarm Server on Core 0
     //    (optional: can be switched off from the phone app to leave the radio to Bluetooth)
     let _web_runtime = if wifi_enabled {
@@ -174,7 +171,12 @@ fn main() {
         }
     };
 
-    // Keep main task alive
+    // 7. Touch panel (GT911): pull down from the top edge for the brightness slider.
+    //    Runs in the main task (16 KB stack already allocated) instead of a new thread, because
+    //    internal RAM is too tight for one more task stack next to Wi-Fi + Bluetooth.
+    touch::run_touch(Arc::clone(&state), Arc::clone(&storage));
+
+    // Keep main task alive (only reached when no touch controller was found)
     loop {
         std::thread::sleep(Duration::from_secs(5));
     }
