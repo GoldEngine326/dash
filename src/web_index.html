@@ -2634,6 +2634,11 @@
         ble_pin: blePinValue()
       };
 
+      const saveBtn = document.getElementById("save-main-btn");
+      if (saveBtn.disabled) return;
+      saveBtn.disabled = true;
+      const saveBtnText = saveBtn.textContent;
+      saveBtn.textContent = "⏳ Zapisywanie...";
       try {
         const res = await apiFetch("/api/config", {
           method: "POST",
@@ -2652,10 +2657,15 @@
           refreshLogsStatus();
           showToast("Zapisano ustawienia na ekranie!");
         } else {
-          showToast("Błąd zapisu konfiguracji!", true);
+          let code = "";
+          try { code = (await res.json()).error || ""; } catch (_) {}
+          showToast(code === "nvs_save_failed" ? "Pamięć wyświetlacza pełna - zapis nieudany!" : "Błąd zapisu konfiguracji!", true);
         }
       } catch (_) {
         showToast("Błąd połączenia z urządzeniem!", true);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = saveBtnText;
       }
     }
 

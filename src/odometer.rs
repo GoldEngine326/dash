@@ -24,8 +24,10 @@ const KEY_LAST_LOG_CSV: &str = "last_log_csv";
 
 /// Save threshold: 1.0 km = 10_000 dm
 const SAVE_DISTANCE_STEP_DM: u32 = 10_000;
-/// Maximum CSV payload backed up into NVS Flash per completed log (12 KB).
-const MAX_NVS_LOG_BYTES: usize = 12 * 1024;
+/// Maximum CSV payload backed up into NVS Flash per completed log (4 KB).
+/// Boards flashed with `cargo run` use espflash's default partition table with only 24 KB of NVS,
+/// which must also hold the config blob (twice while it is rewritten) and the BLE bonds.
+const MAX_NVS_LOG_BYTES: usize = 4 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersistedLogMeta {
@@ -45,8 +47,17 @@ pub struct StorageManager {
 
 impl StorageManager {
     pub fn init(partition: EspDefaultNvsPartition) -> Self {
-        let nvs =
+        let mut nvs =
             EspNvs::new(partition, NVS_NAMESPACE, true).expect("Failed to open NVS namespace");
+        // Last-log backups from older firmware could be up to 12 KB: drop oversized ones so the
+        // small default NVS partition keeps room for the settings and BLE bonds.
+        if let Ok(Some(len)) = nvs.blob_len(KEY_LAST_LOG_CSV) {
+            if len > MAX_NVS_LOG_BYTES + 256 {
+                let _ = nvs.remove(KEY_LAST_LOG_META);
+                let _ = nvs.remove(KEY_LAST_LOG_CSV);
+                info!("Removed oversized last-log backup from NVS ({} bytes)", len);
+            }
+        }
         Self {
             nvs: Mutex::new(nvs),
         }
@@ -104,8 +115,16 @@ impl StorageManager {
         if let Ok(json_str) = serde_json::to_string(cfg) {
             if let Ok(mut nvs) = self.nvs.lock() {
                 if let Err(e) = nvs.set_blob(KEY_CONFIG_JSON, json_str.as_bytes()) {
-                    warn!("Failed to save config blob to NVS: {:?}", e);
-                    return false;
+                    // Most likely NVS is full: the settings matter more than the backed-up last log
+                    warn!("Failed to save config blob to NVS: {:?} - dropping the last-log backup and retrying", e);
+                    let _ = nvs.remove(KEY_LAST_LOG_META);
+                    let _ = nvs.remove(KEY_LAST_LOG_CSV);
+                    if let Err(e2) = nvs.set_blob(KEY_CONFIG_JSON, json_str.as_bytes()) {
+                        warn!("Failed to save config blob to NVS again: {:?}", e2);
+                        return false;
+                    }
+                    info!("Saved dashboard config to NVS after freeing space ({} bytes)", json_str.len());
+                    return true;
                 } else {
                     info!("Saved dashboard config to NVS ({} bytes)", json_str.len());
                     return true;
