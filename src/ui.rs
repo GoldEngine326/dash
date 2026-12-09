@@ -1208,7 +1208,13 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
     let mut disp_rpm: u32 = 0;
     let mut disp_slots_i32: [i32; 6] = [0; 6];
 
-    let mut cached_cfg: DashConfig = state.config.read().unwrap().clone();
+    // `raw_cfg` = settings as saved; `cached_cfg` = the same with colours dimmed to the brightness
+    // (software dimming: this board's backlight is on/off only without a hardware mod).
+    let mut raw_cfg: DashConfig = state.config.read().unwrap().clone();
+    let mut applied_pct: u8 = raw_cfg.brightness_pct;
+    let mut cached_cfg: DashConfig = dimmed_cfg(&raw_cfg, applied_pct);
+    // Bumped on every config or dimming change: drives full redraws and the backdrop cache key
+    let mut render_gen: u32 = 0;
     let mut resolved_slots = resolve_slots(&cached_cfg);
     let mut theme = Theme::from_cfg(&cached_cfg);
     fonts.rebuild_caches(&cached_cfg, &theme);
@@ -1228,11 +1234,24 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
 
         // Reload config & rebuild PSRAM caches only when changed via Web UI
         let cur_gen = state.config_generation.load(Ordering::Relaxed);
-        if cur_gen != cached_gen {
+        let overlay_open = crate::touch::OVERLAY_OPEN.load(Ordering::Acquire);
+        let cfg_changed = cur_gen != cached_gen;
+        if cfg_changed {
             cached_gen = cur_gen;
-            cached_cfg = state.config.read().unwrap().clone();
+            raw_cfg = state.config.read().unwrap().clone();
+            set_backlight_pct(raw_cfg.brightness_pct);
+        }
+        // While the slider panel is open, follow the finger; otherwise the saved value
+        let want_pct = if overlay_open {
+            crate::touch::OVERLAY_PCT.load(Ordering::Relaxed)
+        } else {
+            raw_cfg.brightness_pct
+        };
+        if cfg_changed || want_pct != applied_pct {
+            applied_pct = want_pct;
+            render_gen = render_gen.wrapping_add(1);
+            cached_cfg = dimmed_cfg(&raw_cfg, applied_pct);
             resolved_slots = resolve_slots(&cached_cfg);
-            set_backlight_pct(cached_cfg.brightness_pct);
             theme = Theme::from_cfg(&cached_cfg);
             fonts.rebuild_caches(&cached_cfg, &theme);
         }
@@ -1273,23 +1292,22 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
 
         let (buf_idx, fb) = display.back_buffer_with_idx();
         let mut fb_state = fonts.fb_states[buf_idx & 1];
-        let overlay_open = crate::touch::OVERLAY_OPEN.load(Ordering::Acquire);
         let overlay_closed_here = !overlay_open && overlay_painted[buf_idx & 1];
         overlay_painted[buf_idx & 1] = overlay_open;
 
         let full_redraw = overlay_closed_here
             || !fb_state.valid
-            || fb_state.config_gen != cached_gen
+            || fb_state.config_gen != render_gen
             || fb_state.display_design != cached_cfg.display_design
             || fb_state.egt_alarm != snap.egt_alarm;
 
         if full_redraw {
             fb_state.valid = true;
-            fb_state.config_gen = cached_gen;
+            fb_state.config_gen = render_gen;
             fb_state.display_design = cached_cfg.display_design;
             fb_state.egt_alarm = snap.egt_alarm;
             fb_state.shift_active = shift_light_active;
-            let key = (cached_gen, cached_cfg.display_design);
+            let key = (render_gen, cached_cfg.display_design);
             if fonts.bg.key != key {
                 fonts.bg.build(&theme, cached_cfg.display_design, key);
             }
@@ -1363,6 +1381,22 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
 // ============================================================================
 // Shared widgets
 // ============================================================================
+
+/// Software dimming: scales every user colour by the brightness (5..=100 %).
+/// The floor keeps the dash readable at the lowest setting.
+fn dimmed_cfg(cfg: &DashConfig, pct: u8) -> DashConfig {
+    let mut c = cfg.clone();
+    let pct = pct.clamp(5, 100) as u32;
+    if pct < 100 {
+        let factor = (pct * 256 / 100).max(46); // ~18 % minimum
+        c.bg_color_rgb565 = scale_rgb565(c.bg_color_rgb565, factor);
+        c.primary_color_rgb565 = scale_rgb565(c.primary_color_rgb565, factor);
+        c.warning_color_rgb565 = scale_rgb565(c.warning_color_rgb565, factor);
+        c.text_color_rgb565 = scale_rgb565(c.text_color_rgb565, factor);
+        c.panel_color_rgb565 = scale_rgb565(c.panel_color_rgb565, factor);
+    }
+    c
+}
 
 /// Brightness panel across the top of the screen: title with percentage, slider track,
 /// lit part in the accent colour, round knob, and a hint how to close it.

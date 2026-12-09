@@ -111,6 +111,9 @@ Panel Wi-Fi nadal działa jak wcześniej (sieć `uDash-S3`, http://192.168.71.1)
 Połóż palec na górnej krawędzi wyświetlacza i przeciągnij w dół: pojawi się panel **JASNOSC** z suwakiem.
 Przesuń gałkę (albo dotknij paska), jasność zmienia się od razu. Panel zamyka się po przesunięciu palcem w górę,
 dotknięciu ekranu pod panelem albo po 5 s bez dotyku. Nowa jasność zapisuje się w pamięci, tak jak ustawienie z aplikacji.
+Płytka ESP32-S3-Touch-LCD-7 fabrycznie umie tylko włączyć lub wyłączyć podświetlenie, więc jasność jest
+**programowa**: wszystkie kolory ekranu są przyciemniane (najniżej ok. 18 %). Działa to też dla jasności ustawionej w aplikacji.
+Po przeróbce sprzętowej (przewód z pola podświetlenia do GPIO6) firmware dodatkowo ściemnia samo podświetlenie (PWM).
 Kod: `src/touch.rs` (dotyk GT911 przez I2C) i `draw_brightness_panel` w `src/ui.rs`.
 
 ## 4. Progi ostrzeżeń
