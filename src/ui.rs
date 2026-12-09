@@ -802,8 +802,10 @@ impl Backdrop {
         };
         match style {
             2 => self.carbon(th.bg),
-            3..=5 => self.periodic_relief(th.bg, style),
+            3..=5 | 7..=10 => self.periodic_relief(th.bg, style),
             6 => self.tunnel(th.bg),
+            11 => self.neon_floor(th.bg, th.accent),
+            12 => self.low_poly(th.bg),
             _ => self.buf.fill(th.bg),
         }
         crate::designs::decorate_backdrop(design, &mut self.buf, th);
@@ -834,6 +836,10 @@ impl Backdrop {
         let (pw, ph) = match style {
             3 => (28usize, 48usize), // honeycomb: inradius 7 px, rows 12 px apart
             4 => (10, 10),           // perforated metal
+            7 => (24, 36),           // isometric cubes
+            8 => (16, 16),           // corrugated sheet
+            9 => (16, 16),           // pyramid studs
+            10 => (14, 14),          // spheres
             _ => (24, 24),           // diamond plate
         };
         // Light from the top-left (unit vector pointing towards the light)
@@ -857,6 +863,14 @@ impl Backdrop {
                             0.0
                         }
                     }
+                    7 => cube_shade(x, y),
+                    8 => {
+                        // horizontal ridges: slope facing up is lit, facing down in shadow
+                        let ph = (y / 16.0) * core::f32::consts::TAU;
+                        -ph.sin() * 0.75
+                    }
+                    9 => pyramid_shade(x, y),
+                    10 => sphere_shade(x, y),
                     _ => diamond_shade(x, y, lx, ly),
                 };
                 let c = if shade >= 0.0 {
@@ -907,6 +921,73 @@ impl Backdrop {
                 self.buf[y * LCD_WIDTH + x] = lerp_rgb565(base, 0xFFFF, (line * 30.0 * near) as u8);
             }
         }
+    }
+
+    /// Synthwave floor: perspective grid in the accent colour below a glowing horizon.
+    #[inline(never)]
+    fn neon_floor(&mut self, bg: u16, accent: u16) {
+        const HY: f32 = 190.0;
+        for y in 0..LCD_HEIGHT {
+            let yf = y as f32 + 0.5;
+            for x in 0..LCD_WIDTH {
+                let xf = x as f32 + 0.5 - 400.0;
+                let c = if yf < HY {
+                    // sky: faint glow rising from the horizon
+                    let g = ((1.0 - (HY - yf) / 120.0).max(0.0)).powi(2);
+                    lerp_rgb565(bg, accent, (g * 40.0) as u8)
+                } else {
+                    let dy = yf - HY;
+                    // depth Z = 600 / dy (a line every 1 unit); world X = x / dy (a line every 0.3)
+                    let zf = (600.0 / dy).fract();
+                    let d_across = (0.5 - (zf - 0.5).abs()) * dy * dy / 600.0;
+                    let xw = xf / dy / 0.3;
+                    let xr = (xw - xw.round()).abs();
+                    let d_along = xr * 0.3 * dy;
+                    let line = (1.3 - d_across.min(d_along)).clamp(0.0, 1.0);
+                    let near = (dy / 200.0).min(1.0);
+                    let floor = lerp_rgb565(bg, 0x0000, (90.0 * (1.0 - near)) as u8);
+                    let glow = if dy < 3.0 { 1.0 } else { line * (0.35 + 0.65 * near) };
+                    lerp_rgb565(floor, accent, (glow * 150.0) as u8)
+                };
+                self.buf[y * LCD_WIDTH + x] = c;
+            }
+        }
+    }
+
+    /// Low-poly facets: 40 px cells split into two triangles along a random diagonal, each with
+    /// its own pseudo-random tilt towards / away from the light.
+    #[inline(never)]
+    fn low_poly(&mut self, bg: u16) {
+        const C: usize = 40;
+        let hash = |i: u32, j: u32, k: u32| -> f32 {
+            let mut h = i.wrapping_mul(0x9E37_79B1) ^ j.wrapping_mul(0x85EB_CA77) ^ k.wrapping_mul(0xC2B2_AE3D);
+            h ^= h >> 15;
+            h = h.wrapping_mul(0x2C1B_3C6D);
+            h ^= h >> 12;
+            (h & 0xFFFF) as f32 / 65535.0
+        };
+        for y in 0..LCD_HEIGHT {
+            for x in 0..LCD_WIDTH {
+                let (i, j) = ((x / C) as u32, (y / C) as u32);
+                let (u, v) = ((x % C) as f32 / C as f32, (y % C) as f32 / C as f32);
+                let flip = hash(i, j, 7) > 0.5;
+                let tri = if flip { u + v > 1.0 } else { u > v };
+                let shade = (hash(i, j, tri as u32) - 0.45) * 0.9;
+                // thin facet edges catch a little light
+                let edge = if flip { (u + v - 1.0).abs() } else { (u - v).abs() };
+                let shade = if edge * C as f32 * 0.7 < 0.7 || u * (C as f32) < 1.0 || v * (C as f32) < 1.0 {
+                    shade + 0.25
+                } else {
+                    shade
+                };
+                self.buf[y * LCD_WIDTH + x] = if shade >= 0.0 {
+                    lerp_rgb565(bg, 0xFFFF, (shade * 40.0) as u8)
+                } else {
+                    lerp_rgb565(bg, 0x0000, (-shade * 170.0) as u8)
+                };
+            }
+        }
+        self.vignette();
     }
 
     /// Soft dark corners so the textured surface looks lit from the centre.
@@ -986,6 +1067,65 @@ fn hex_shade(x: f32, y: f32, lx: f32, ly: f32) -> f32 {
         lit * 0.9
     } else {
         0.08 - 0.04 * (dy / A) // flat top, very slightly brighter at the top
+    }
+}
+
+/// Tumbling blocks: 2:1 isometric cubes, light top face, mid left face, dark right face.
+fn cube_shade(x: f32, y: f32) -> f32 {
+    let mut best = (f32::MAX, 0.0f32, 0.0f32);
+    for r in -1..=2i32 {
+        let off = if r.rem_euclid(2) == 1 { 12.0 } else { 0.0 };
+        for c in -1..=2i32 {
+            let (cx, cy) = (c as f32 * 24.0 + off, r as f32 * 18.0);
+            let (dx, dy) = (x - cx, y - cy);
+            let n = (dx.abs() / 12.0).max((dy.abs() + dx.abs() * 0.5) / 12.0);
+            if n < best.0 {
+                best = (n, dx, dy);
+            }
+        }
+    }
+    let (n, dx, dy) = best;
+    if n > 0.95 {
+        -0.85 // outline
+    } else if dy < -dx.abs() * 0.5 {
+        if (dy + dx.abs() * 0.5).abs() < 0.8 { -0.6 } else { 0.55 } // top face (+ inner edge)
+    } else if dx < 0.0 {
+        if dx.abs() < 0.8 { -0.6 } else { 0.0 } // left face
+    } else {
+        -0.55 // right face
+    }
+}
+
+/// Square pyramid studs (16 px cells): four faces shaded by orientation.
+fn pyramid_shade(x: f32, y: f32) -> f32 {
+    let (dx, dy) = (x - 8.0, y - 8.0);
+    if dx.abs() > 6.5 || dy.abs() > 6.5 {
+        return -0.15;
+    }
+    if dy.abs() >= dx.abs() {
+        if dy < 0.0 { 0.6 } else { -0.6 }
+    } else if dx < 0.0 {
+        0.25
+    } else {
+        -0.35
+    }
+}
+
+/// Embossed spheres (14 px cells, radius 5) lit from the top-left with a drop shadow.
+fn sphere_shade(x: f32, y: f32) -> f32 {
+    let (dx, dy) = (x - 7.0, y - 7.0);
+    let r = 5.0f32;
+    let d2 = dx * dx + dy * dy;
+    if d2 < r * r {
+        let nz = (r * r - d2).sqrt() / r;
+        let (nx, ny) = (dx / r, dy / r);
+        // light (-1,-1,1.2) normalised
+        let l = nx * -0.5455 + ny * -0.5455 + nz * 0.6547;
+        let spec = if l > 0.93 { (l - 0.93) * 12.0 } else { 0.0 };
+        (l - 0.45) * 1.1 + spec
+    } else {
+        let (sx, sy) = (dx - 1.5, dy - 1.5);
+        if sx * sx + sy * sy < r * r { -0.45 } else { 0.0 }
     }
 }
 
