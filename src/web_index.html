@@ -2494,6 +2494,17 @@
 
       if (Array.isArray(cfg.params) && cfg.params.length > 0) {
         currentParams = cfg.params.map(p => ({ ...p }));
+        // Older display firmware does not know EGT1..EGT8: add the missing builtin channels here,
+        // so they can be configured and picked for tiles (saved to the display with the next save).
+        const baseId = Number.isFinite(cfg.can_base_id) ? cfg.can_base_id : 0x200;
+        let addedBuiltins = 0;
+        DEFAULT_PARAMS.forEach(d => {
+          if (/^egt[1-8]$/.test(d.id) && currentParams.length < MAX_PARAMS && !currentParams.some(p => p.id === d.id)) {
+            currentParams.push({ ...d, can_id: baseId + (RUSEFI_OFFSETS[d.id] ?? 9) });
+            addedBuiltins++;
+          }
+        });
+        if (addedBuiltins) setTimeout(() => markDirty(true), 0);
       }
 
       document.getElementById("log-enabled").checked = cfg.log_enabled ?? true;
