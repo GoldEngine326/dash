@@ -89,6 +89,7 @@ Tryb nieinteraktywny (dla agentów), wybór portu USB i rozwiązywanie problemó
 | [`src/odometer.rs`](src/odometer.rs) | `odo_core0` (Core 0, 10 Hz) | Całkowanie przebiegu + **`StorageManager`** (cały dostęp do NVS). |
 | [`src/logger.rs`](src/logger.rs) | `logger_core0` (Core 0) | Bufor pre-trigger, wyzwalacze, pliki CSV w PSRAM. |
 | [`src/web.rs`](src/web.rs) | httpd + `ws_bcast` (Core 0) | Wi-Fi SoftAP (opcjonalny, `wifi_enabled`), endpointy REST, WebSocket, PWA. |
+| [`src/touch.rs`](src/touch.rs) | Core 0 | Dotyk GT911 (I2C0, wspólne z CH422G) i gest jasności: przeciągnięcie z górnej krawędzi w dół pokazuje suwak, zapis przez `api::apply_config_value`. Panel rysuje `draw_brightness_panel` w `ui.rs`. |
 | [`src/ble.rs`](src/ble.rs) | NimBLE host + `ble_core0` (Core 0) | Bluetooth LE: usługa GATT, parowanie PIN, żądania JSON i telemetria. |
 | [`src/api.rs`](src/api.rs) | współdzielony | Logika zapisu konfiguracji, przebiegu i akcji loggera, wspólna dla Wi-Fi i BLE. |
 | [`docs/index.html`](docs/index.html) | przeglądarka (GitHub Pages) | Kopia `src/web_index.html` do hostowania aplikacji Bluetooth. |

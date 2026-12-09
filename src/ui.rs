@@ -1217,6 +1217,8 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
 
     let mut prev_frame_us: u64 = now_us();
     let mut tile_cursor: usize = 0;
+    // Per-framebuffer: the brightness panel was painted into it and must be cleared by a full redraw
+    let mut overlay_painted: [bool; 2] = [false, false];
 
     loop {
         let frame_start_us = now_us();
@@ -1271,8 +1273,12 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
 
         let (buf_idx, fb) = display.back_buffer_with_idx();
         let mut fb_state = fonts.fb_states[buf_idx & 1];
+        let overlay_open = crate::touch::OVERLAY_OPEN.load(Ordering::Acquire);
+        let overlay_closed_here = !overlay_open && overlay_painted[buf_idx & 1];
+        overlay_painted[buf_idx & 1] = overlay_open;
 
-        let full_redraw = !fb_state.valid
+        let full_redraw = overlay_closed_here
+            || !fb_state.valid
             || fb_state.config_gen != cached_gen
             || fb_state.display_design != cached_cfg.display_design
             || fb_state.egt_alarm != snap.egt_alarm;
@@ -1342,6 +1348,11 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
             );
         }
 
+        // Brightness slider panel (pull down from the top edge), painted over the dash
+        if overlay_open {
+            draw_brightness_panel(fb, &fonts, &theme, crate::touch::OVERLAY_PCT.load(Ordering::Relaxed));
+        }
+
         fonts.fb_states[buf_idx & 1] = fb_state;
 
         // Present rendered back-buffer and yield Core 1 until hardware switches framebuffers
@@ -1352,6 +1363,42 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
 // ============================================================================
 // Shared widgets
 // ============================================================================
+
+/// Brightness panel across the top of the screen: title with percentage, slider track,
+/// lit part in the accent colour, round knob, and a hint how to close it.
+#[inline(never)]
+fn draw_brightness_panel(fb: &mut [u16], fonts: &DashFonts, th: &Theme, pct: u8) {
+    use crate::touch::{pct_to_x, PANEL_H, TRACK_H, TRACK_X0, TRACK_X1, TRACK_Y};
+    const PANEL_BG: u16 = 0x10A2; // near-black grey
+    const WHITE: u16 = 0xFFFF;
+    const TRACK_OFF: u16 = 0x4208;
+    let accent = if th.accent == PANEL_BG { 0x07FF } else { th.accent };
+
+    fill_rect(fb, 0, 0, LCD_WIDTH, PANEL_H, PANEL_BG);
+    fill_rect(fb, 0, PANEL_H, LCD_WIDTH, 3, accent);
+
+    let mut title: StackStr<24> = StackStr::new();
+    let _ = write!(title, "JASNOSC  {}%", pct);
+    let lut_text = make_alpha_lut(PANEL_BG, WHITE);
+    fonts.label.draw_str_centered_lut(fb, (LCD_WIDTH / 2) as i32, 52, title.as_str(), &lut_text);
+
+    // Sun icons: small on the dim end, big on the bright end
+    let cy = TRACK_Y + TRACK_H / 2;
+    fill_circle(fb, TRACK_X0 - 50, cy, 8, TRACK_OFF);
+    fill_circle(fb, TRACK_X1 + 50, cy, 15, WHITE);
+
+    let knob_x = pct_to_x(pct);
+    let tw = (TRACK_X1 - TRACK_X0) as usize;
+    fill_rect(fb, TRACK_X0 as usize, TRACK_Y as usize, tw, TRACK_H as usize, TRACK_OFF);
+    fill_rect(fb, TRACK_X0 as usize, TRACK_Y as usize, (knob_x - TRACK_X0).max(0) as usize, TRACK_H as usize, accent);
+    fill_circle(fb, TRACK_X0, cy, TRACK_H / 2, accent);
+    fill_circle(fb, TRACK_X1, cy, TRACK_H / 2, if pct >= 100 { accent } else { TRACK_OFF });
+    fill_circle(fb, knob_x, cy, 22, WHITE);
+    fill_circle(fb, knob_x, cy, 9, accent);
+
+    let lut_dim = make_alpha_lut(PANEL_BG, 0x9CF3);
+    fonts.small.draw_str_centered_lut(fb, (LCD_WIDTH / 2) as i32, 143, "przesun w gore aby zamknac", &lut_dim);
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TileKind {

@@ -15,6 +15,7 @@ pub mod designs;
 pub mod logger;
 pub mod odometer;
 pub mod state;
+pub mod touch;
 pub mod ui;
 pub mod web;
 
@@ -133,6 +134,9 @@ fn main() {
             logger::run_logger_task(state_log, logger_task);
         })
         .expect("Failed to spawn Logger task");
+
+    // 4b. Touch panel (GT911): pull down from the top edge for the brightness slider
+    touch::start_touch(Arc::clone(&state), Arc::clone(&storage));
 
     // 5. Start Wi-Fi SoftAP + HTTP Config UI + WebSocket EGT Alarm Server on Core 0
     //    (optional: can be switched off from the phone app to leave the radio to Bluetooth)
