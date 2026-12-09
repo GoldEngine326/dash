@@ -46,7 +46,7 @@ fn led_cx(i: usize) -> i32 {
 #[inline]
 fn led_color(th: &Theme, i: usize) -> u16 {
     if th.rpm_grad {
-        return if i + 1 >= LED_N { th.warn } else { th.rpm_col(i as f32 / (LED_N - 2) as f32) };
+        return th.rpm_col(i as f32 / (LED_N - 1) as f32);
     }
     if i < LED_N / 3 {
         th.accent
@@ -122,7 +122,13 @@ fn update_leds(fb: &mut [u16], fonts: &DashFonts, th: &Theme, st: &mut FbState, 
         let (a, b) = if full { (0, LINE_X1 - LINE_X0) } else { (old.min(px as usize), old.max(px as usize)) };
         for x in a..b {
             let col = if x < px as usize {
-                if x >= shift_px { th.warn } else { th.rpm_col(x as f32 / shift_px.max(1) as f32) }
+                if th.rpm_grad {
+                    th.rpm_col(x as f32 / (LINE_X1 - LINE_X0) as f32)
+                } else if x >= shift_px {
+                    th.warn
+                } else {
+                    th.accent
+                }
             } else {
                 card_color(th)
             };

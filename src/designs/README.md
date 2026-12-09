@@ -22,7 +22,7 @@ Ten katalog zawiera wszystkie układy graficzne ekranu (`display_design`) dla **
 
 Designy `6..9` (`designs::is_original`) zachowują oryginalny wygląd: tło z karbonu, jasnoszare nieaktywne segmenty i akcentowy dolny pasek ODO/TRIP/CAN.
 
-Kolor paska RPM: gdy `DashConfig::rpm_gradient` jest włączone, każdy design koloruje zapalone segmenty przez `Theme::rpm_col(t)` (`t` = pozycja / punkt zmiany biegu, przejście `rpm_color_lo` → `rpm_color_hi`), powyżej progu shift zostaje kolor ostrzeżenia.
+Kolor paska RPM: gdy `DashConfig::rpm_gradient` jest włączone, każdy design koloruje zapalone segmenty przez `Theme::rpm_col(t)` (`t` = pozycja na całej skali 0..max RPM, przejście `rpm_color_lo` (kolor startowy) → `rpm_color_hi` (kolor końcowy)); miganie shift-light nadal używa koloru ostrzeżenia.
 
 ---
 

@@ -86,10 +86,14 @@ fn update_column(fb: &mut [u16], fonts: &DashFonts, th: &Theme, st: &mut FbState
         let red = i >= shift_seg;
         let col = if !on {
             if red { th.unlit_red } else { th.unlit }
-        } else if flash || red {
+        } else if flash {
+            th.warn
+        } else if th.rpm_grad {
+            th.rpm_col(i as f32 / (n - 1).max(1) as f32)
+        } else if red {
             th.warn
         } else {
-            th.rpm_col(i as f32 / shift_seg.max(1) as f32)
+            th.accent
         };
         // Segments get narrower towards the bottom: a tapering column
         let inset = ((n - 1 - i) * 14 / n.max(1)) as usize;

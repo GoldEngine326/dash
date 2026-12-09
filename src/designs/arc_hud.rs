@@ -179,10 +179,13 @@ fn update_arch(fb: &mut [u16], fonts: &DashFonts, th: &Theme, prev: &mut FbState
         let col = if on {
             if flash {
                 th.flash
+            } else if th.rpm_grad {
+                // User's own colours across the whole scale: start colour at idle, end at max RPM
+                th.rpm_col(i as f32 / (n - 1).max(1) as f32)
             } else if i >= shift_seg {
                 th.warn
             } else {
-                th.rpm_col(i as f32 / shift_seg.max(1) as f32)
+                th.accent
             }
         } else if i >= shift_seg {
             th.unlit_red

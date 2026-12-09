@@ -4,6 +4,12 @@ pub fn render_preview(design: u8) -> Vec<u16> {
     cfg.display_design = design;
     // RPM_GRADIENT=1 renders with the RPM colour gradient switched on
     cfg.rpm_gradient = std::env::var("RPM_GRADIENT").is_ok();
+    // PRIMARY=RRGGBB overrides the accent colour (e.g. the blue app thumbnails)
+    if let Ok(h) = std::env::var("PRIMARY") {
+        if let Ok(v) = u32::from_str_radix(h.trim_start_matches('#'), 16) {
+            cfg.primary_color_rgb565 = crate::state::rgb888_to_565((v >> 16) as u8, (v >> 8) as u8, v as u8);
+        }
+    }
     let mut fonts = DashFonts::load();
     let theme = Theme::from_cfg(&cfg);
     fonts.rebuild_caches(&cfg, &theme);

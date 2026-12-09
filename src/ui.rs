@@ -759,7 +759,7 @@ impl Theme {
         }
     }
 
-    /// Lit RPM colour at `t` = position / shift point (0..1). Plain accent when the gradient is off.
+    /// Lit RPM colour at `t` = position on the RPM scale (0 = idle, 1 = max). Accent when off.
     #[inline]
     pub(crate) fn rpm_col(&self, t: f32) -> u16 {
         if self.rpm_grad {
@@ -908,11 +908,8 @@ impl RpmCache {
 
         for x in 0..RPM_BAR_W {
             let norm_c = if th.rpm_grad {
-                if x < shift_px {
-                    th.rpm_col(x as f32 / shift_px.max(1) as f32)
-                } else {
-                    warn_col
-                }
+                // User's own colours across the whole scale: start colour at 0, end at max RPM
+                th.rpm_col(x as f32 / (RPM_BAR_W - 1) as f32)
             } else if x < pre_shift_px {
                 let t = ((x * 255) / pre_shift_px.max(1)) as u8;
                 lerp_rgb565(low_primary, primary_col, t)
@@ -1074,10 +1071,11 @@ impl ArcGauge {
             if a > a1 {
                 break;
             }
-            let (lit, unlit) = if a >= red_from {
+            let (lit, unlit) = if th.rpm_grad && !flash && red_from < 65536 {
+                // Gradient over the whole dial; the redline zone keeps its red unlit track
+                (th.rpm_col(a as f32 / 65535.0), if a >= red_from { th.unlit_red } else { th.unlit })
+            } else if a >= red_from {
                 (lit_hi, th.unlit_red)
-            } else if th.rpm_grad && !flash && red_from < 65536 {
-                (th.rpm_col(a as f32 / red_from.max(1) as f32), th.unlit)
             } else {
                 (lit_lo, th.unlit)
             };

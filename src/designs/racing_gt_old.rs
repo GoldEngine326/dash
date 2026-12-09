@@ -111,10 +111,12 @@ fn update_panel_bar(fb: &mut [u16], fonts: &DashFonts, th: &Theme, prev: &mut Fb
         let on = i < lit as usize;
         let col = if !on {
             unlit
-        } else if flash || i >= shift_seg {
+        } else if flash {
             th.warn
         } else if th.rpm_grad {
-            th.rpm_col(i as f32 / shift_seg.max(1) as f32)
+            th.rpm_col(i as f32 / (n - 1).max(1) as f32)
+        } else if i >= shift_seg {
+            th.warn
         } else {
             ink
         };

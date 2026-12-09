@@ -522,14 +522,14 @@ pub struct DashConfig {
     pub text_color_rgb565: u16,
     /// Unlit RPM segments / bargraph track color in RGB565
     pub panel_color_rgb565: u16,
-    /// RPM bar colour follows the RPM: low colour at idle blending into the high colour at the
-    /// shift point (above it the warning colour is used as before)
+    /// RPM bar colour follows the RPM: user's start colour at idle blending into the end colour
+    /// at max RPM over the whole scale (shift flash still uses the warning colour)
     #[serde(default)]
     pub rpm_gradient: bool,
     /// RPM bar colour at low RPM (RGB565), used when `rpm_gradient` is on
     #[serde(default = "default_rpm_color_lo")]
     pub rpm_color_lo_rgb565: u16,
-    /// RPM bar colour just below the shift point (RGB565), used when `rpm_gradient` is on
+    /// RPM bar colour at max RPM (RGB565), used when `rpm_gradient` is on
     #[serde(default = "default_rpm_color_hi")]
     pub rpm_color_hi_rgb565: u16,
     /// Maximum RPM scale on bar
