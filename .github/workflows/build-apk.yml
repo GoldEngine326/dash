@@ -7,8 +7,6 @@ on:
   push:
     tags:
       - 'v*'
-    branches:
-      - ci-firmware
   release:
     types: [published]
   workflow_dispatch:
