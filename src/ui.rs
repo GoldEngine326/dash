@@ -1676,6 +1676,15 @@ pub(crate) struct FbState {
     odo_tenths: u64,
     trip_tenths: u32,
     status_mode: u8,
+    /// Digital LCD layout: lit RPM bar edge, lit column px, lamp mask, MFA slot / value, odo, trip
+    pub(crate) lcd_bar: u16,
+    pub(crate) lcd_col: u16,
+    pub(crate) lcd_lamps: u16,
+    pub(crate) lcd_mfa: u8,
+    pub(crate) lcd_mfa_val: i32,
+    pub(crate) lcd_odo: u64,
+    pub(crate) lcd_trip: u32,
+    pub(crate) lcd_col_val: i32,
 }
 
 impl Default for FbState {
@@ -1704,6 +1713,14 @@ impl Default for FbState {
             odo_tenths: u64::MAX,
             trip_tenths: u32::MAX,
             status_mode: u8::MAX,
+            lcd_bar: u16::MAX,
+            lcd_col: u16::MAX,
+            lcd_lamps: u16::MAX,
+            lcd_mfa: u8::MAX,
+            lcd_mfa_val: i32::MIN,
+            lcd_odo: u64::MAX,
+            lcd_trip: u32::MAX,
+            lcd_col_val: i32::MIN,
         }
     }
 }
@@ -1844,6 +1861,31 @@ pub(crate) struct Frame<'a> {
     pub(crate) egt_alarm: bool,
     pub(crate) shift_active: bool,
     pub(crate) shift_flash: bool,
+    pub(crate) odometer_km: f64,
+    pub(crate) trip_km: f64,
+}
+
+/// Read-only access to the 6 resolved slots for layouts that draw them without `update_tiles`.
+impl Frame<'_> {
+    pub(crate) fn slot_val(&self, i: usize) -> i32 {
+        self.vals[i]
+    }
+    pub(crate) fn slot_label(&self, i: usize) -> &str {
+        self.slots[i].label.as_str()
+    }
+    pub(crate) fn slot_unit(&self, i: usize) -> &str {
+        self.slots[i].unit.as_str()
+    }
+    pub(crate) fn slot_alarm(&self, i: usize) -> bool {
+        let s = &self.slots[i];
+        (self.egt_alarm && s.is_egt) || s.out_of_range(self.vals[i])
+    }
+    pub(crate) fn slot_ratio(&self, i: usize) -> f32 {
+        slot_ratio(&self.slots[i], self.vals[i], self.cfg)
+    }
+    pub(crate) fn slot_text(&self, i: usize, buf: &mut StackStr<16>) {
+        format_slot_value(buf, &self.slots[i], self.vals[i]);
+    }
 }
 
 pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<DashState>) {
@@ -1983,6 +2025,8 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
             egt_alarm: snap.egt_alarm,
             shift_active: shift_light_active,
             shift_flash,
+            odometer_km: snap.odometer_km,
+            trip_km: snap.trip_km,
         };
 
         crate::designs::render_frame(

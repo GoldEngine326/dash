@@ -20,6 +20,7 @@ Ten katalog zawiera wszystkie układy graficzne ekranu (`display_design`) dla **
 | `digital_hud_old.rs` | `8` | `Cyfrowy HUD (oryginał)` | Nie | Tak (ukośny pas i linia cięcia) | Oryginalna rampa RPM „swoosh”, pochylona tablica prędkości, `2x3` `AduLinear` |
 | `racing_gt_old.rs` | `9` | `Wyścigowy GT (oryginał)` | Nie | Tak (panel akcentowy z rastrem kropek) | Oryginalny żółty panel prędkości po lewej + lista kanałów po prawej |
 | `classic_gauges.rs` | `10` | `Zegary klasyczne` | Nie | Tak (tarcze z podziałką i cyframi rysowane w tle) | Retro lata 80: dwa zegary z kremowymi wskazówkami, kreskowane pole czerwone, bębenkowa prędkość i bieg w okienku LCD, 6 kompaktowych kafelków w środku |
+| `digital_lcd.rs` | `11` | `Cyfrowy LCD` | Nie | Tak (niezapalony pasek, podziałka, okienka LCD z cieniem segmentów) | Podświetlany LCD z lat 80: zakrzywiony pasek obrotów, prędkość 7-segmentowa, słupek dla slotu 1, lampki alarmów, przebieg, trip, okno MFA przełączające sloty 2–6, cyfrowe obroty i bieg |
 
 Designy `6..9` (`designs::is_original`) zachowują oryginalny wygląd: tło z karbonu, jasnoszare nieaktywne segmenty i akcentowy dolny pasek ODO/TRIP/CAN.
 

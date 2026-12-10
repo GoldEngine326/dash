@@ -10,6 +10,7 @@ pub mod classic_gauges;
 pub mod classic;
 pub mod classic_old;
 pub mod digital_hud;
+pub mod digital_lcd;
 pub mod digital_hud_old;
 pub mod prototype;
 pub mod racing_gt;
@@ -18,7 +19,7 @@ pub mod racing_gt_old;
 use crate::ui::{DashFonts, FbState, Frame, Theme};
 
 /// Total number of registered display designs (`0..DESIGN_COUNT`).
-pub const DESIGN_COUNT: u8 = 11;
+pub const DESIGN_COUNT: u8 = 12;
 
 /// Maximum valid `display_design` index (`DESIGN_COUNT - 1`).
 pub const MAX_DESIGN_ID: u8 = DESIGN_COUNT - 1;
@@ -44,8 +45,10 @@ pub fn is_original(design: u8) -> bool {
 
 /// Static chrome that needs fonts (dial numbers), drawn into the backdrop after it is built.
 pub(crate) fn decorate_backdrop_text(design: u8, buf: &mut [u16], fonts: &crate::ui::DashFonts, th: &Theme) {
-    if design == 10 {
-        classic_gauges::decorate_backdrop(buf, fonts, th);
+    match design {
+        10 => classic_gauges::decorate_backdrop(buf, fonts, th),
+        11 => digital_lcd::decorate_backdrop(buf, fonts, th),
+        _ => {}
     }
 }
 
@@ -85,6 +88,7 @@ pub(crate) fn render_frame(
         8 => digital_hud_old::render_frame(fb, fonts, th, st, full, f, cursor),
         9 => racing_gt_old::render_frame(fb, fonts, th, st, full, f, cursor),
         10 => classic_gauges::render_frame(fb, fonts, th, st, full, f, cursor),
+        11 => digital_lcd::render_frame(fb, fonts, th, st, full, f, cursor),
         _ => classic::render_frame(fb, fonts, th, st, full, f, cursor),
     }
 }

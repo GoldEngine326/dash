@@ -42,6 +42,7 @@ pub fn render_preview(design: u8) -> Vec<u16> {
         cfg: &cfg, slots: &slots, vals: &vals,
         smooth_rpm: std::env::var("RPM").ok().and_then(|v| v.parse().ok()).unwrap_or(4850.0), smooth_speed: 128.0, disp_rpm: 4850, disp_speed: 128, peak_speed: 128,
         gear: 3, egt_alarm: false, shift_active: false, shift_flash: false,
+        odometer_km: 165274.0, trip_km: 42.7,
     };
     // BG_ONLY=1 renders just the backdrop (texture picker thumbnails)
     if std::env::var("BG_ONLY").is_ok() {
@@ -49,6 +50,11 @@ pub fn render_preview(design: u8) -> Vec<u16> {
     }
     let mut cursor = 0usize;
     crate::designs::render_frame(design, &mut fb, &fonts, &theme, &mut st, true, &frame, &mut cursor);
+    // RPM2=<n> renders a second, partial frame at another RPM (checks incremental redraws)
+    if let Some(r2) = std::env::var("RPM2").ok().and_then(|v| v.parse::<f32>().ok()) {
+        let frame2 = Frame { smooth_rpm: r2, disp_rpm: r2 as u32, ..frame };
+        crate::designs::render_frame(design, &mut fb, &fonts, &theme, &mut st, false, &frame2, &mut cursor);
+    }
     if crate::designs::has_bottom_band(design) {
         update_bottom_band(&mut fb, &fonts, &theme, &mut st, true, 125430.4, 42.7, true, false, design);
     }
