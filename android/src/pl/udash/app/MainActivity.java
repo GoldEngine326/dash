@@ -212,6 +212,18 @@ public class MainActivity extends Activity {
                 items.add(name + "   (" + d.getAddress() + ", " + r.getRssi() + " dBm)");
             }
         };
+        // A display that Android already paired / connected to stops advertising (one link at a
+        // time), so a scan alone would never find it: list the bonded uDash devices up front.
+        try {
+            for (BluetoothDevice b : adapter.getBondedDevices()) {
+                String bn = b.getName();
+                if (bn != null && bn.startsWith(DEVICE_NAME)) {
+                    found.add(b);
+                    items.add(bn + "   (" + b.getAddress() + ", sparowany)");
+                }
+            }
+        } catch (SecurityException ignored) {
+        }
         List<ScanFilter> filters = new ArrayList<>();
         filters.add(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(SVC)).build());
         filters.add(new ScanFilter.Builder().setDeviceName(DEVICE_NAME).build());
