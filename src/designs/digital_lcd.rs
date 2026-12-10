@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::board::{LCD_HEIGHT, LCD_WIDTH};
 use crate::state::rgb888_to_565 as c;
-use crate::ui::{fill_rect, fill_round_rect, lerp_rgb565, make_alpha_lut, DashFonts, FbState, Frame, StackStr, Theme};
+use crate::ui::{draw_arc_ring, draw_tapered_line_aa, fill_rect, fill_round_rect, lerp_rgb565, make_alpha_lut, DashFonts, FbState, Frame, StackStr, Theme};
 
 // ---- palette (fixed, like the real LCD) ----
 const GREEN: u16 = c(38, 170, 115);
@@ -294,6 +294,10 @@ pub(crate) fn decorate_backdrop(buf: &mut [u16], fonts: &DashFonts, _th: &Theme)
     fill_rect(buf, (X0 - 2) as usize, (YB0 + 5.0) as usize, 6, 12, YELLOW);
     fonts.small_bold.draw_str_lut(buf, X0 + 24, (YB0 + 19.0) as i32, "1/MIN x1000", &lut_y);
 
+    // maker badges
+    vw_logo(buf, _th.bg, 50, 72, 27.0);
+    fonts.small_bold.draw_str_centered_lut(buf, 664, 38, "VDO", &make_alpha_lut(_th.bg, c(240, 240, 240)));
+
     // speed window
     let (sx, sy, sw, sh) = SPEED_WIN;
     fill_round_rect(buf, sx, sy, sw, sh, 12, WIN_GREEN);
@@ -333,6 +337,53 @@ pub(crate) fn decorate_backdrop(buf: &mut [u16], fonts: &DashFonts, _th: &Theme)
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Coolant temperature symbol (thermometer in waves), `cx` = stem centre, `by` = bottom.
+/// Drawn only on full redraws.
+#[inline(never)]
+fn coolant_icon(fb: &mut [u16], cx: i32, by: i32) {
+    let (x, y) = (cx as f32, by as f32);
+    // stem + bulb
+    fill_rect(fb, (cx - 2) as usize, (by - 32) as usize, 4, 22, YELLOW);
+    fill_rect(fb, (cx - 4) as usize, (by - 12) as usize, 8, 6, YELLOW);
+    // scale ticks
+    for k in 0..3 {
+        fill_rect(fb, (cx + 3) as usize, (by - 30 + k * 6) as usize, 5, 2, YELLOW);
+    }
+    // two waves
+    for w in 0..2 {
+        let wy = y - 4.0 + w as f32 * 5.0;
+        let mut px = x - 14.0;
+        while px < x + 12.0 {
+            draw_tapered_line_aa(fb, px, wy, px + 3.5, wy - 2.0, 0.8, 0.8, YELLOW);
+            draw_tapered_line_aa(fb, px + 3.5, wy - 2.0, px + 7.0, wy, 0.8, 0.8, YELLOW);
+            px += 7.0;
+        }
+    }
+}
+
+/// VW roundel: yellow ring, dark disc, V and W strokes (backdrop, build time).
+#[inline(never)]
+fn vw_logo(buf: &mut [u16], bg: u16, cx: i32, cy: i32, r: f32) {
+    let _ = bg;
+    draw_arc_ring(buf, cx, cy, r, r * 0.84, 0.0, 360.0, YELLOW);
+    let (fx, fy) = (cx as f32, cy as f32);
+    let hw = r * 0.09;
+    let p = |x: f32, y: f32| (fx + x * r, fy + y * r);
+    let strokes: [((f32, f32), (f32, f32)); 6] = [
+        // V
+        (p(-0.50, -0.74), p(0.0, 0.08)),
+        (p(0.0, 0.08), p(0.50, -0.74)),
+        // W
+        (p(-0.84, -0.34), p(-0.40, 0.74)),
+        (p(-0.40, 0.74), p(0.0, 0.20)),
+        (p(0.0, 0.20), p(0.40, 0.74)),
+        (p(0.40, 0.74), p(0.84, -0.34)),
+    ];
+    for ((x0, y0), (x1, y1)) in strokes {
+        draw_tapered_line_aa(buf, x0, y0, x1, y1, hw, hw, YELLOW);
+    }
+}
+
 fn draw_box_text(fb: &mut [u16], fonts: &DashFonts, x: usize, y: usize, w: usize, h: usize, bg: u16, fg: u16, text: &str) {
     fill_round_rect(fb, x, y, w, h, 4, bg);
     fonts
@@ -406,9 +457,18 @@ pub(crate) fn render_frame(
         st.disp_speed = f.disp_speed;
     }
 
-    // ---- slot 1: vertical column + caption / value ----
-    let col_px = (f.slot_ratio(0) * (COL_Y1 - COL_Y0) as f32).round() as u16;
-    let v0 = f.slot_val(0);
+    // ---- coolant column (falls back to slot 1 when coolant is not among the slots) ----
+    let cs = (0..6).find(|&i| f.slot_id(i) == "coolant").unwrap_or(0);
+    let col_px = (f.slot_ratio(cs) * (COL_Y1 - COL_Y0) as f32).round() as u16;
+    let v0 = f.slot_val(cs);
+    if full {
+        if cs == 0 && f.slot_id(0) != "coolant" {
+            let lut = make_alpha_lut(th.bg, YELLOW);
+            fonts.small_bold.draw_str_right_lut(fb, 718, 238, f.slot_label(0), &lut);
+        } else {
+            coolant_icon(fb, 704, 238);
+        }
+    }
     if full || st.lcd_col != col_px || st.lcd_col_val != v0 {
         for y in COL_Y0..COL_Y1 {
             let red = y < COL_RED_Y;
@@ -422,28 +482,30 @@ pub(crate) fn render_frame(
             let row = y * LCD_WIDTH;
             fb[row + COL_X..row + COL_X + COL_W].fill(colr);
         }
-        fonts.bg.fill(fb, 612, 150, 106, 96);
-        let fg = if f.slot_alarm(0) { RED } else { YELLOW };
-        let lut = make_alpha_lut(th.bg, fg);
+        fonts.bg.fill(fb, 606, 176, 80, 66);
+        let fg = if f.slot_alarm(cs) { RED } else { YELLOW };
         let mut t = StackStr::<16>::new();
-        f.slot_text(0, &mut t);
-        fonts.num_md.draw_str_right_lut(fb, 716, 212, t.as_str(), &lut);
-        let unit = f.slot_unit(0);
-        let uw = fonts.small.measure_str(unit);
-        fonts.small.draw_str_right_lut(fb, 716, 238, unit, &make_alpha_lut(th.bg, LAMP_TXT));
-        fonts.small_bold.draw_str_right_lut(fb, 716 - uw - 6, 238, f.slot_label(0), &lut);
+        f.slot_text(cs, &mut t);
+        fonts.num_md.draw_str_right_lut(fb, 684, 238, t.as_str(), &make_alpha_lut(th.bg, fg));
+        fonts.small.draw_str_right_lut(fb, 684, 202, f.slot_unit(cs), &make_alpha_lut(th.bg, LAMP_TXT));
         st.lcd_col = col_px;
         st.lcd_col_val = v0;
     }
 
-    // ---- MFA slot selection: cycle 2..6, jump to an alarming slot ----
-    let mut mfa = 1 + ((frames / MFA_FRAMES) % 5) as u8;
-    for i in 1..6 {
-        if f.slot_alarm(i) {
-            mfa = i as u8;
-            break;
+    // ---- MFA: cycles through the other 5 slots, jumps to an alarming one ----
+    let mut others = [0usize; 5];
+    let mut n = 0;
+    for i in 0..6 {
+        if i != cs && n < 5 {
+            others[n] = i;
+            n += 1;
         }
     }
+    let mut pos = ((frames / MFA_FRAMES) % 5) as usize;
+    if let Some(p) = (0..5).find(|&p| f.slot_alarm(others[p])) {
+        pos = p;
+    }
+    let mfa = others[pos] as u8;
 
     // ---- lamp row + chips ----
     let mut lamps: u16 = 0;
@@ -455,7 +517,7 @@ pub(crate) fn render_frame(
     if f.shift_active {
         lamps |= 1 << 6;
     }
-    lamps |= (mfa as u16) << 8;
+    lamps |= (mfa as u16) << 8 | (cs as u16) << 12;
     if full || st.lcd_lamps != lamps {
         for i in 0..6 {
             let on = lamps & (1 << i) != 0;
@@ -481,9 +543,9 @@ pub(crate) fn render_frame(
         let _ = write!(&mut t, "{}", mfa + 1);
         fonts.small_bold.draw_str_centered_lut(fb, (mx + 24) as i32, (LAMP_Y + 34) as i32, t.as_str(), &lut);
         // caption chips above the MFA window
-        for k in 1..6usize {
-            let x = 325 + (k - 1) * 58;
-            let on = k as u8 == mfa;
+        for (p, &k) in others.iter().enumerate() {
+            let x = 325 + p * 58;
+            let on = p == pos;
             let (bg, fg) = if on { (c(52, 96, 74), YELLOW) } else { (c(34, 46, 40), c(95, 115, 105)) };
             draw_box_text(fb, fonts, x, CHIP_Y, 56, 24, bg, fg, f.slot_label(k));
         }

@@ -1870,6 +1870,10 @@ impl Frame<'_> {
     pub(crate) fn slot_val(&self, i: usize) -> i32 {
         self.vals[i]
     }
+    /// Parameter id of a slot (e.g. `"coolant"`), empty if unknown.
+    pub(crate) fn slot_id(&self, i: usize) -> &str {
+        self.cfg.params.get(self.slots[i].param_idx).map(|p| p.id.as_str()).unwrap_or("")
+    }
     pub(crate) fn slot_label(&self, i: usize) -> &str {
         self.slots[i].label.as_str()
     }
