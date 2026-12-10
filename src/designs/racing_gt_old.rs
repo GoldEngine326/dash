@@ -1,5 +1,5 @@
 //! DESIGN 9 (original Racing GT), kept as it was before the layout rework.
-//! DESIGN 3: Racing GT — ADU accent panel (huge speed, RPM bargraph, PEAK, gear disc) with a
+//! DESIGN 3: Racing GT — Accent panel (huge speed, RPM bargraph, PEAK, gear disc) with a
 //! halftone dot field and slanted edge, plus a 6-row channel list on the right (no bottom band).
 
 use std::fmt::Write;

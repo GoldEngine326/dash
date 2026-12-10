@@ -617,8 +617,8 @@ pub struct DashConfig {
 }
 
 impl DashConfig {
-    /// Moves a config saved with the old factory palette (cyan / slate) to the ECUMASTER-style
-    /// defaults. The four Web-UI colours are replaced only if all of them still equal the old
+    /// Moves a config saved with the old factory palette (cyan / slate) to the current default palette.
+    /// The four Web-UI colours are replaced only if all of them still equal the old
     /// factory values (a user's own choice is kept); `panel` has no Web UI picker, so its old
     /// default is always replaced. Returns `true` if anything changed.
     pub fn migrate_legacy_theme(&mut self) -> bool {

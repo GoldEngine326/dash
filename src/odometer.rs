@@ -94,7 +94,7 @@ impl StorageManager {
             if let Ok(mut cfg) = serde_json::from_slice::<DashConfig>(bytes) {
                 cfg.sanitize();
                 if cfg.migrate_legacy_theme() {
-                    info!("Migrated legacy colour theme to ECUMASTER-style palette");
+                    info!("Migrated legacy colour theme to default palette");
                 }
                 info!("Loaded dashboard config from NVS blob ({} bytes)", bytes.len());
                 return cfg;

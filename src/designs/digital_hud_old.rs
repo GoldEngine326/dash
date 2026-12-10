@@ -1,5 +1,5 @@
 //! DESIGN 8 (original Digital HUD), kept as it was before the layout rework.
-//! DESIGN 2: Digital HUD — ADU "swoosh" segmented RPM bar, big italic gear, slanted speed plate,
+//! DESIGN 2: Digital HUD — Swoosh-style segmented RPM bar, big italic gear, slanted speed plate,
 //! diagonal stripe decoration, 2x3 linear gauges (no bottom band).
 
 use std::fmt::Write;
@@ -39,12 +39,12 @@ const HUD_RPM_BASE: i32 = 186;
 const HUD_GEAR_CX: i32 = 250;
 const HUD_GEAR_BASE: i32 = 296;
 const HUD_TILES: [TileRect; 6] = [
-    tile(12, 304, 248, 84, TileKind::AduLinear),
-    tile(276, 304, 248, 84, TileKind::AduLinear),
-    tile(540, 304, 248, 84, TileKind::AduLinear),
-    tile(12, 392, 248, 84, TileKind::AduLinear),
-    tile(276, 392, 248, 84, TileKind::AduLinear),
-    tile(540, 392, 248, 84, TileKind::AduLinear),
+    tile(12, 304, 248, 84, TileKind::BarGauge),
+    tile(276, 304, 248, 84, TileKind::BarGauge),
+    tile(540, 304, 248, 84, TileKind::BarGauge),
+    tile(12, 392, 248, 84, TileKind::BarGauge),
+    tile(276, 392, 248, 84, TileKind::BarGauge),
+    tile(540, 392, 248, 84, TileKind::BarGauge),
 ];
 
 // Each linear piece lives in its own non-inlined fn: selecting between `[2 x float]` constant

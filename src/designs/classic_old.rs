@@ -10,12 +10,12 @@ use crate::ui::{
 };
 
 const CLASSIC_TILES: [TileRect; 6] = [
-    tile(16, 100, 230, 100, TileKind::AduLinear),
-    tile(16, 206, 230, 100, TileKind::AduLinear),
-    tile(16, 312, 230, 100, TileKind::AduLinear),
-    tile(554, 100, 230, 100, TileKind::AduLinear),
-    tile(554, 206, 230, 100, TileKind::AduLinear),
-    tile(554, 312, 230, 100, TileKind::AduLinear),
+    tile(16, 100, 230, 100, TileKind::BarGauge),
+    tile(16, 206, 230, 100, TileKind::BarGauge),
+    tile(16, 312, 230, 100, TileKind::BarGauge),
+    tile(554, 100, 230, 100, TileKind::BarGauge),
+    tile(554, 206, 230, 100, TileKind::BarGauge),
+    tile(554, 312, 230, 100, TileKind::BarGauge),
 ];
 
 #[inline(never)]

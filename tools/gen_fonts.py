@@ -1,4 +1,4 @@
-"""Generates the ECUMASTER-style Roboto `.fnt` files embedded by `src/ui.rs`.
+"""Generates the Roboto `.fnt` files embedded by `src/ui.rs`.
 
 Writes the LVGL binary font format (`lv_font_conv --format bin --bpp 4 --no-compress`)
 that `LvFont::from_fnt_scaled` parses: chunks `head`, `cmap` (sparse-tiny), `loca` (u32),

@@ -3,8 +3,8 @@
 //! High-FPS (~49 FPS, 1:1 VSYNC locked) architecture for Waveshare ESP32-S3-Touch-LCD-7:
 //! - Eliminates full-screen (`768 KB`) PSRAM clears and redundant card/label redraws by tracking
 //!   per-framebuffer (`[FbState; 2]`) dirty state across the two hardware ping-pong buffers.
-//! - ECUMASTER ADU-inspired visual language: carbon-weave background, flat segmented RPM bars /
-//!   arcs (yellow lit, grey unlit, red redline), heavy italic gear digit, ADU linear gauges with the
+//! - motorsport dash visual language: carbon-weave background, flat segmented RPM bars /
+//!   arcs (yellow lit, grey unlit, red redline), heavy italic gear digit, linear bar gauges with the
 //!   value printed inside the bar, and a yellow bottom band.
 //! - Updates only the changed column / segment / arc-angle delta each frame (sub-pixel leading edge
 //!   on straight bars; angle-sorted precomputed pixel lists for arc gauges — no per-frame trig).
@@ -673,11 +673,11 @@ fn resolve_slots(cfg: &DashConfig) -> [ResolvedSlot; 6] {
 }
 
 // ============================================================================
-// ECUMASTER ADU-style theme & caches
+// Dash theme & caches
 // ============================================================================
 
 /// Colours used by every layout, derived from the user-editable `DashConfig` palette:
-/// `bg` = background, `primary` = lit segments / accent band (ECUMASTER yellow),
+/// `bg` = background, `primary` = lit segments / accent band (default yellow),
 /// `warning` = redline / alarms, `text` = digits & scale, `panel` = unlit segments & bar tracks.
 #[derive(Clone, Copy)]
 pub(crate) struct Theme {
@@ -1498,7 +1498,7 @@ impl RpmCache {
 }
 
 // ----------------------------------------------------------------------------
-// Segmented arc gauge (ADU page-1 style) with a precomputed, angle-sorted pixel list
+// Segmented arc gauge (segmented style) with a precomputed, angle-sorted pixel list
 // ----------------------------------------------------------------------------
 
 pub(crate) const ARC_START_DEG: f32 = 150.0;
@@ -1740,7 +1740,7 @@ pub struct DashFonts {
     pub(crate) num: LvFont,
     /// Compact digits for bars, odometer and digital RPM (~29 px)
     pub(crate) num_md: LvFont,
-    /// Heavy italic ADU gear digit (~160 px)
+    /// Heavy italic gear digit (~160 px)
     pub(crate) gear: LvFont,
     /// 5/8-scale heavy italic gear for the analog RPM face (~100 px)
     pub(crate) gear_md: LvFont,
@@ -2044,7 +2044,7 @@ pub fn run_ui_task(mut display: RgbDisplay, mut fonts: DashFonts, state: Arc<Das
             &mut tile_cursor,
         );
 
-        // Bottom ECUMASTER-style accent band or pulsing EGT ALARM banner (shared across all designs)
+        // Bottom accent band or pulsing EGT ALARM banner (shared across all designs)
         if snap.egt_alarm {
             update_egt_alarm_banner(
                 fb,
@@ -2146,18 +2146,18 @@ fn draw_brightness_panel(fb: &mut [u16], fonts: &DashFonts, th: &Theme, pct: u8)
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TileKind {
-    /// ADU linear gauge: scale numbers + ticks, value printed inside the bar, bracket with caption.
+    /// Linear bar gauge: scale numbers + ticks, value printed inside the bar, bracket with caption.
     Linear,
-    /// ADU value box: caption + big value, framed segmented bar, scale numbers below.
+    /// Value box: caption + big value, framed segmented bar, scale numbers below.
     Value,
     /// Channel-list row: caption + unit, big right-aligned value, red row on alarm.
     List,
     /// Tall card: caption on top, value bottom-left, vertical bar filling upwards on the right.
     Column,
     /// Original layouts: linear gauge with scale numbers, value printed inside the bar, bracket.
-    AduLinear,
+    BarGauge,
     /// Original layouts: caption + big value, framed segmented bar, scale numbers below.
-    AduValue,
+    BoxGauge,
     /// Compact card for narrow columns: caption + unit on top, value right-aligned below.
     Mini,
     /// `Mini` styled as a recessed black window with a thin grey frame (retro gauges).
@@ -2206,8 +2206,8 @@ pub(crate) fn update_tiles(
                 TileKind::Linear => draw_card_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
                 TileKind::Value => draw_card_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
                 TileKind::Column => draw_column_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
-                TileKind::AduLinear => draw_linear_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
-                TileKind::AduValue => draw_value_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
+                TileKind::BarGauge => draw_linear_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
+                TileKind::BoxGauge => draw_value_tile(fb, fonts, th, f.cfg, r, slot, val, alarm, redraw_all),
                 TileKind::Mini => draw_mini_tile(fb, fonts, th, r, slot, val, alarm, redraw_all, false),
                 TileKind::MiniRetro => draw_mini_tile(fb, fonts, th, r, slot, val, alarm, redraw_all, true),
                 TileKind::List => draw_list_row(fb, fonts, th, r, slot, val, alarm, redraw_all),
@@ -2494,7 +2494,7 @@ fn draw_linear_tile(
             .draw_str_centered_lut(fb, cx as i32, (r.y + r.h - cap_up) as i32, lbl, &lbl_lut);
     }
 
-    // Bar with the value printed inside (ADU style)
+    // Bar with the value printed inside (bar style)
     let ratio = slot_ratio(slot, scaled_val, cfg);
     let fill_px = ((ratio * bw as f32).round() as usize).min(bw);
     let lit = if alarm || ratio >= 0.88 { th.warn } else { th.accent };

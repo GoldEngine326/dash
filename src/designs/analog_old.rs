@@ -21,12 +21,12 @@ const ARC_LABEL_R: f32 = 142.0;
 const ANALOG_SPD_MAX: f32 = 240.0;
 
 const ANALOG_TILES: [TileRect; 6] = [
-    tile(320, 50, 160, 118, TileKind::AduValue),
-    tile(320, 184, 160, 118, TileKind::AduValue),
-    tile(16, 314, 184, 98, TileKind::AduLinear),
-    tile(210, 314, 184, 98, TileKind::AduLinear),
-    tile(404, 314, 184, 98, TileKind::AduLinear),
-    tile(598, 314, 184, 98, TileKind::AduLinear),
+    tile(320, 50, 160, 118, TileKind::BoxGauge),
+    tile(320, 184, 160, 118, TileKind::BoxGauge),
+    tile(16, 314, 184, 98, TileKind::BarGauge),
+    tile(210, 314, 184, 98, TileKind::BarGauge),
+    tile(404, 314, 184, 98, TileKind::BarGauge),
+    tile(598, 314, 184, 98, TileKind::BarGauge),
 ];
 
 /// Static gauge chrome: dark face, inner rim, white outer ring + red zone, ticks and numbers.

@@ -33,7 +33,7 @@ pub fn has_bottom_band(design: u8) -> bool {
 }
 
 /// First design id of the four original layouts (6 = Classic, 7 = Analog, 8 = Digital HUD,
-/// 9 = Racing GT, kept exactly as they were: carbon backdrop, ADU tiles, accent bottom band).
+/// 9 = Racing GT, kept exactly as they were: carbon backdrop, bar-gauge tiles, accent bottom band).
 pub const FIRST_ORIGINAL: u8 = 6;
 /// Original twin-dial Analog layout (needs the side-by-side `ArcGauge` geometry).
 pub const ANALOG_ORIGINAL: u8 = 7;
